@@ -138,12 +138,22 @@ function ensureShape() {
   db.hospitals ||= [];  // dc_hospitals [{id,name,type,pincode,city,phone,createdAt}]
   db.adminRequests ||= []; // dc_admin_requests [{id,userId,reason,area,pincode,status:pending|approved|rejected|revoked,createdAt,updatedAt,decidedBy,decidedAt}]
   db.audit ||= [];      // dc_audit [{t,actor,action,detail}] — never phones
-  db.blogPosts ||= [];  // dc_blog_posts [{id,authorId,authorName,title,category,body,status:pending|approved|rejected,seeded,createdAt,updatedAt,decidedBy,decidedAt}]
+  db.blogPosts ||= [];  // dc_blog_posts [{id,authorId,authorName,authorRole,title,category,body,status:pending|approved|rejected,seeded,featured,createdAt,updatedAt,decidedBy,decidedAt}]
   db.volunteerHours ||= []; // dc_volunteer_hours [{id,userId,hours,activity,date,status:pending|verified|rejected,source:self|admin,createdAt,decidedBy,decidedAt}]
   db.contactMessages ||= []; // dc_contact_messages [{id,name,email,message,createdAt}]
   for (const d of db.donors)
     if (d.recognitionOptIn === undefined) d.recognitionOptIn = false;
-  for (const post of db.blogPosts) post.tags ||= [];
+  for (const post of db.blogPosts) {
+    post.tags ||= [];
+    if (post.featured === undefined) {
+      const author = db.users.find(u => u.id === post.authorId);
+      const authorIsAdmin = !!post.seeded || post.authorRole === 'admin' ||
+        post.authorRole === 'super' ||
+        (author && (String(author.email || '').toLowerCase() === SUPER_ADMIN_EMAIL ||
+          db.adminRequests.some(r => r.userId === author.id && r.status === 'approved')));
+      post.featured = authorIsAdmin && post.status === 'approved';
+    }
+  }
   if (!db.blogPosts.some(x => x.seeded)) {
     const now = new Date().toISOString();
     const seedTags = {
@@ -156,7 +166,7 @@ function ensureShape() {
     for (const [title, category, body] of SEED_BLOG_POSTS)
       db.blogPosts.push({ id: 'seed-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60),
         authorId: null, authorName: 'Donor Connect team', title, category,
-        tags: seedTags[title] || [], body, status: 'approved', seeded: true,
+        tags: seedTags[title] || [], body, status: 'approved', seeded: true, featured: true,
         createdAt: now, updatedAt: now, decidedBy: null, decidedAt: now });
   }
   if (!db.hospitals.length)
@@ -344,9 +354,12 @@ function blogMatches(post, q) {
   return q.toLowerCase().split(/\s+/).filter(Boolean)
     .every(word => hay.includes(word));
 }
+const sortBlogPosts = rows => rows.sort((a, b) =>
+  (b.featured ? 1 : 0) - (a.featured ? 1 : 0) ||
+  String(b.createdAt).localeCompare(String(a.createdAt)));
 function publicBlogPost(post, viewer) {
   return { id: post.id, title: post.title, category: post.category,
-    tags: post.tags || [],
+    tags: post.tags || [], featured: !!post.featured,
     body: post.body, authorName: post.authorName, seeded: !!post.seeded,
     status: post.status, isMine: !!(viewer && post.authorId === viewer.id),
     createdAt: post.createdAt, updatedAt: post.updatedAt };
@@ -668,9 +681,9 @@ async function handle(req, res, basePath = '') {
             rows = rows.filter(post => post.status === 'approved');
           else if (url.searchParams.get('status'))
             rows = rows.filter(post => post.status === url.searchParams.get('status'));
-          rows = rows.filter(post => !category || post.category === category)
-            .filter(post => blogMatches(post, q))
-            .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+          rows = sortBlogPosts(rows
+            .filter(post => !category || post.category === category)
+            .filter(post => blogMatches(post, q)));
           return send(res, 200, { count: rows.length,
             posts: rows.slice(0, 200).map(post => publicBlogPost(post, user)),
             disclaimer: DISCLAIMER });
@@ -694,8 +707,10 @@ async function handle(req, res, basePath = '') {
           if (body.length < 30) return send(res, 400, { error: 'Post body required (at least 30 characters)' });
           const now = new Date().toISOString();
           const post = { id: crypto.randomUUID(), authorId: user.id,
-            authorName: user.name, title, category, tags: cleanTags(b.tags), body,
+            authorName: user.name, authorRole: roleForUser(user),
+            title, category, tags: cleanTags(b.tags), body,
             status: isAdmin(user) ? 'approved' : 'pending', seeded: false,
+            featured: isAdmin(user) && b.featured !== false,
             createdAt: now, updatedAt: now,
             decidedBy: isAdmin(user) ? user.email : null,
             decidedAt: isAdmin(user) ? now : null };
@@ -1181,9 +1196,9 @@ async function handle(req, res, basePath = '') {
         if (parts[2] === 'blog') {
           if (req.method === 'GET' && !parts[3]) {
             const status = url.searchParams.get('status') || '';
-            const rows = db.blogPosts.filter(x => !status || x.status === status)
-              .filter(x => blogMatches(x, str(url.searchParams.get('q'), 200)))
-              .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+            const rows = sortBlogPosts(db.blogPosts
+              .filter(x => !status || x.status === status)
+              .filter(x => blogMatches(x, str(url.searchParams.get('q'), 200))));
             return send(res, 200, { count: rows.length,
               posts: rows.map(x => publicBlogPost(x, user)) });
           }
@@ -1192,10 +1207,26 @@ async function handle(req, res, basePath = '') {
             if (!post) return send(res, 404, { error: 'Blog post not found' });
             const b = await readBody(req);
             const next = { approve: 'approved', reject: 'rejected' }[str(b.action, 20)];
-            if (!next) return send(res, 400, { error: 'Action must be approve or reject' });
-            post.status = next; post.decidedBy = user.email;
-            post.decidedAt = new Date().toISOString(); post.updatedAt = post.decidedAt;
-            audit(user, 'admin.blog.' + str(b.action, 20), `${post.id} ${post.title.slice(0, 60)}`);
+            if (!next && typeof b.featured !== 'boolean')
+              return send(res, 400, { error: 'Action must be approve or reject, or featured true/false' });
+            const nowIso = new Date().toISOString();
+            if (next) {
+              post.status = next; post.decidedBy = user.email; post.decidedAt = nowIso;
+              if (next === 'rejected') post.featured = false;
+              // Approving an admin-authored post features it (admin can unfeature).
+              else if (post.seeded || post.authorRole === 'admin' ||
+                  post.authorRole === 'super')
+                post.featured = true;
+              audit(user, 'admin.blog.' + str(b.action, 20), `${post.id} ${post.title.slice(0, 60)}`);
+            }
+            if (typeof b.featured === 'boolean') {
+              if (post.status !== 'approved')
+                return send(res, 400, { error: 'Only approved posts can be featured' });
+              post.featured = b.featured;
+              audit(user, 'admin.blog.' + (b.featured ? 'feature' : 'unfeature'),
+                `${post.id} ${post.title.slice(0, 60)}`);
+            }
+            post.updatedAt = nowIso;
             save();
             return send(res, 200, { post: publicBlogPost(post, user) });
           }

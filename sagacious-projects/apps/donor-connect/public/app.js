@@ -567,6 +567,7 @@ document.addEventListener('click', async e => {
   const shareLetterBtn = e.target.closest('[data-share-letter]');
   const roleBtn = e.target.closest('[data-role-action]');
   const blogBtn = e.target.closest('[data-blog-action]');
+  const featureBtn = e.target.closest('[data-blog-feature]');
   const volBtn = e.target.closest('[data-vol-action]');
   try {
     if (respond) {
@@ -611,6 +612,13 @@ document.addEventListener('click', async e => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: blogBtn.dataset.blogAction }) });
       toast('Blog post ' + blogBtn.dataset.blogAction + 'd'); loadAdmin(); loadBlog();
+    } else if (featureBtn) {
+      const makeFeatured = featureBtn.dataset.blogFeature === '1';
+      await api(`/api/admin/blog/${featureBtn.dataset.id}`, { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ featured: makeFeatured }) });
+      toast(makeFeatured ? 'Post featured ⭐' : 'Post unfeatured');
+      loadAdmin(); loadBlog();
     } else if (volBtn) {
       await api(`/api/admin/volunteer-hours/${volBtn.dataset.id}`, { method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -774,21 +782,30 @@ $('#importForm').onsubmit = async e => {
 };
 
 // ---- Blog / recognition / contact ----
-const blogCard = post => `<article class="card blogpost">
-  <h3>${esc(post.title)}</h3>
+const blogCard = post => `<article class="card blogpost${post.featured ? ' featured' : ''}">
+  <h3>${post.featured ? '<span class="badge featured">⭐ Featured</span> ' : ''}${esc(post.title)}</h3>
   <div class="meta">${esc(post.authorName)} · ${esc(post.category)} ·
     ${esc(String(post.createdAt).slice(0, 10))}
     ${post.status !== 'approved' ? '· <span class="badge pending">' + esc(post.status) + '</span>' : ''}</div>
   ${(post.tags || []).length ? `<div class="badges">${post.tags.map(tag =>
     `<span class="chip">#${esc(tag)}</span>`).join('')}</div>` : ''}
-  <div class="blogbody">${esc(post.body)}</div></article>`;
+  <div class="blogbody">${esc(post.body)}</div>
+  ${isAdminMe() && post.status === 'approved' ? `<div class="actions">
+    <button class="smallbtn ghost" data-blog-feature="${post.featured ? '0' : '1'}"
+      data-id="${post.id}">${post.featured ? '☆ Unfeature' : '⭐ Feature'}</button>
+  </div>` : ''}</article>`;
 async function loadBlog() {
   const q = new URLSearchParams();
   if ($('#blogQ').value.trim()) q.set('q', $('#blogQ').value.trim());
   if ($('#blogCategory').value) q.set('category', $('#blogCategory').value);
   try {
     const d = await api('/api/blog?' + q);
-    $('#blogList').innerHTML = d.posts.length ? d.posts.map(blogCard).join('')
+    const featured = d.posts.filter(post => post.featured);
+    const rest = d.posts.filter(post => !post.featured);
+    $('#blogList').innerHTML = d.posts.length
+      ? (featured.length ? '<h3>⭐ Featured</h3>' + featured.map(blogCard).join('') : '') +
+        (rest.length ? (featured.length ? '<h3>More posts</h3>' : '') +
+          rest.map(blogCard).join('') : '')
       : '<p class="empty">No posts match your search yet.</p>';
   } catch (e) { toast(e.message); }
 }

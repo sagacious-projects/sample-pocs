@@ -6,7 +6,7 @@ donors**, contacts stay private until a donor volunteers, and fulfilment
 is tracked unit by unit (donor pledges + blood-bank contributions).
 
 - Live (after deploy): https://sagacious-projects.onrender.com/donor-connect/
-- Footer version: v0.7 (increment every deploy)
+- Footer version: v0.8 (increment every deploy)
 - Testing/draft notice stays in the UI until the owner says otherwise.
   In a real emergency, call the hospital / blood bank directly.
 
@@ -100,7 +100,13 @@ is tracked unit by unit (donor pledges + blood-bank contributions).
   (`guide`/`experience`/`thank-you`/`announcement`, optional comma-separated
   tags);
   non-admin posts are `pending` until an admin approves/rejects them in
-  the Admin tab (admin posts publish immediately). About tab explains the
+  the Admin tab (admin posts publish immediately). **Admin-authored and
+  seeded guide posts are featured** (`featured: true`): they show first
+  in the Blog tab under a "⭐ Featured" section with a ⭐ Featured badge,
+  including in search results (featured first, then newest). Admins can
+  toggle featured on any approved post (`PUT /admin/blog/:id
+  {featured}`; ☆ Unfeature / ⭐ Feature button on the card); rejecting a
+  post clears featured, and only approved posts can be featured. About tab explains the
   project; Contact shows sagacious.projects@gmail.com plus a message form
   stored for admins (`dc_contact_messages`, Admin tab list).
 - **Disclaimer everywhere**: banner, footer, About, share panel, shared
@@ -161,14 +167,14 @@ today; mobile apps will later send the Google ID token to
 | GET | `/admin-requests/me` | user | own latest admin request |
 | GET | `/admin/admin-requests?status=` | super | list admin requests |
 | PUT | `/admin/admin-requests/:id` `{action}` | super | approve / reject / revoke community admin |
-| GET | `/blog?q=&category=&mine=1` | public/user | searchable approved posts (title/body/tags/category/author; own incl. pending with `mine=1`; admin sees all) |
+| GET | `/blog?q=&category=&mine=1` | public/user | searchable approved posts (title/body/tags/category/author; own incl. pending with `mine=1`; admin sees all), featured first then newest, each with `featured` flag |
 | GET | `/blog/:id` | public/user | approved post (pending: author/admin only) |
-| POST | `/blog` `{title,category,tags?,body}` | user | submit post (pending admin approval; admin publishes immediately) |
+| POST | `/blog` `{title,category,tags?,body,featured?}` | user | submit post (pending admin approval; admin publishes immediately and featured unless `featured:false`) |
 | GET | `/recognition` | public | opt-in recognition wall (name + badges only) |
 | GET/POST | `/volunteer-hours` | user | own entries / log self-reported hours (pending verification) |
 | POST | `/contact` `{name,email,message}` | public | contact message for admins |
 | GET | `/admin/blog?status=` | admin | blog moderation list |
-| PUT | `/admin/blog/:id` `{action}` | admin | approve / reject blog post |
+| PUT | `/admin/blog/:id` `{action?,featured?}` | admin | approve / reject blog post; toggle featured on an approved post |
 | GET | `/admin/volunteer-hours?status=` | admin | volunteer-hours list |
 | POST | `/admin/volunteer-hours` `{email,hours,activity}` | admin | log verified hours for a user |
 | PUT | `/admin/volunteer-hours/:id` `{action}` | admin | verify / reject self-reported hours |
