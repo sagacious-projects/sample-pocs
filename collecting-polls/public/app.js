@@ -561,7 +561,15 @@ function afterAnswer(kind, title) {
       <p>Your response to <b></b> has been saved. Thank you!</p>
       <p class="small">Taking you home in <span id="countdown">10</span> seconds…</p>
       <button type="button" onclick="location.href='/'">Go home now</button>
+      <div id="publicAfter" style="text-align:left;margin-top:28px"></div>
     </div>`;
+  fetch('/api/forms').then(r => r.json()).then(forms => {
+    const pub = forms.filter(f => f.isPublic && f.open);
+    const box = document.querySelector('#publicAfter');
+    if (!box || !pub.length) return;
+    box.innerHTML = '<h3>🌐 While you are here — public polls</h3>' + pub.map(f =>
+      `<p><a href="/?form=${f.id}">${f.title.replace(/</g,'&lt;')}</a> · ${f.totalResponses} responses</p>`).join('');
+  }).catch(() => {});
   document.querySelector('.confirmbox b').textContent = title;
   let n = 10;
   const iv = setInterval(() => {
