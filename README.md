@@ -22,7 +22,8 @@ https://sagacious-projects.onrender.com/deals-scanner    Deals Scanner
 https://sagacious-projects.onrender.com/<future-poc>     future POCs
 ```
 
-- The gateway (`sagacious-projects/`) mounts each POC's exported
+- The gateway (`sagacious-projects/`) mounts each POC in
+  `sagacious-projects/apps/<poc>/` via its exported
   `handle(req, res, basePath)` + `init()`; POCs still run standalone.
 - **Collecting Forms** predates the gateway and keeps its own service
   and URL — https://collecting-polls.onrender.com — unchanged; the
@@ -35,9 +36,9 @@ https://sagacious-projects.onrender.com/<future-poc>     future POCs
 | Folder | App | Where it runs |
 |---|---|---|
 | [collecting-polls](collecting-polls/) | **Collecting Forms** — forms, surveys, quick polls, groups, invitations/reminders, email summaries | Own service: collecting-polls.onrender.com (footer **v1.0**) |
-| [sagacious-projects](sagacious-projects/) | **Gateway** — project index + mounts newer POCs under paths | sagacious-projects.onrender.com (footer v0.1) |
-| [deals-scanner](deals-scanner/) | **Deals Scanner** — grocery deals judged against stored price history (FirstClub first, public browsing, Google sign-in for expected prices/tracking, JSON API + logs) | `/deals-scanner` via gateway (footer v0.2) |
-| [trading-analyst](trading-analyst/) | **Trading Analyst** — watchlist groups for Indian (NSE) stocks, prices every 10 min for selected stocks only | `/trading-analyst` via gateway (footer v0.1) |
+| [sagacious-projects](sagacious-projects/) | **Gateway** — project index + mounts newer POCs under paths | sagacious-projects.onrender.com (footer v0.9) |
+| [sagacious-projects/apps/deals-scanner](sagacious-projects/apps/deals-scanner/) | **Deals Scanner** — grocery deals judged against stored price history (FirstClub first, public browsing, Google sign-in for expected prices/tracking, JSON API + logs) | `/deals-scanner` via gateway (footer v0.4) |
+| [sagacious-projects/apps/trading-analyst](sagacious-projects/apps/trading-analyst/) | **Trading Analyst** — watchlist groups for Indian (NSE) stocks, prices every 10 min for selected stocks only | `/trading-analyst` via gateway (footer v0.4) |
 
 ## Version footer rule
 
@@ -49,7 +50,7 @@ After deploying, verify the live footer shows the new version.
 
 ## Adding a POC
 
-1. New folder `<poc-name>/`: zero-dependency Node app + detailed README
+1. New folder `sagacious-projects/apps/<poc-name>/`: zero-dependency Node app + detailed README
    (purpose, architecture, data sources, env vars, deploy steps,
    testing/draft notice, footer version starting at v0.1).
 2. Export `handle(req, res, basePath)` + `init()` from its `server.js`

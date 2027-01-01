@@ -29,9 +29,8 @@
 
 - [ ] Keep everything free; never enable billing/paid services without
       the owner's explicit approval.
-- [ ] New POCs: own folder + README + Render service entry in render.yaml
-      + own OAuth client in the generic "Sagacious Projects" Google
-      Cloud project.
+- [ ] New POCs: folder under `sagacious-projects/apps/` + README,
+      mounted in the gateway (no new Render service/OAuth client).
 
 ## Voter identity (added 2027-01-01)
 
@@ -75,8 +74,8 @@
 ## Sagacious Projects gateway + Trading Analyst (added 2027-01-01)
 
 - [ ] Deploy `sagacious-projects` gateway (Render free, rootDir
-      `sagacious-projects`) to get its URL; verify the mounted
-      `../trading-analyst` code is present in the Render build.
+      `sagacious-projects`, apps in `sagacious-projects/apps/`) to get
+      its URL; verify the mounted apps respond.
 - [ ] Create ONE OAuth Web client for the gateway in the generic
       "Sagacious Projects" Google Cloud project (display name
       "Sagacious Projects"); authorised origins = gateway URL +

@@ -1,4 +1,4 @@
-# Sagacious Projects gateway (POC v0.1)
+# Sagacious Projects gateway (POC v0.9)
 
 Sample/testing — data may reset. One zero-dependency Node service that
 serves newer POCs under paths, so they share a single Render service,
@@ -9,13 +9,14 @@ app). Collecting Forms keeps its own service/URL
 ```
 https://sagacious-projects.onrender.com/                 project index
 https://sagacious-projects.onrender.com/trading-analyst  Trading Analyst
+https://sagacious-projects.onrender.com/deals-scanner    Deals Scanner
 https://sagacious-projects.onrender.com/<future-poc>     future POCs
 ```
 
 ## How it works
 
 - `server.js` serves the index (`public/`) at `/` and mounts each POC
-  from `MOUNTS` (prefix → app module). `/trading-analyst` redirects to
+  in `apps/<poc>/` from `MOUNTS` (prefix → `./apps/<poc>/server.js`). `/trading-analyst` redirects to
   `/trading-analyst/` so the app's relative asset links resolve.
 - Mounted apps export `handle(req, res, basePath)` + `init()` and still
   run standalone. The gateway calls every app's `init()` (DB load,
@@ -26,7 +27,7 @@ https://sagacious-projects.onrender.com/<future-poc>     future POCs
 
 ## Adding a POC
 
-1. Build it in its own folder with the mounting contract: exported
+1. Build it in `apps/<poc-name>/` with the mounting contract: exported
    `handle`/`init`, prefix-aware frontend fetches, cookie `Path`
    scoped to the base path, distinct Neon state table
    (`app_state_<poc>`), footer version starting v0.1, detailed README.
@@ -71,10 +72,9 @@ no-op, start `node server.js`, env `GOOGLE_CLIENT_ID` + `DATABASE_URL`
 deploy:
 
 1. Deploy once to get the URL (expected
-   `https://sagacious-projects.onrender.com`). **Verify in Render logs
-   that sibling app folders (`../trading-analyst`) are present in the
-   build** and mounts respond; if Render excludes files outside
-   rootDir, the mount strategy must change before relying on it.
+   `https://sagacious-projects.onrender.com`). Apps live inside the
+   rootDir (`apps/<poc>/`), so they are always in the build; verify
+   the mounts respond.
 2. In the generic "Sagacious Projects" Google Cloud project (billing
    NOT enabled), create **one** OAuth Web client for the gateway
    (display name e.g. "Sagacious Projects"), authorised JavaScript
@@ -83,7 +83,7 @@ deploy:
    mounted app. Future gateway POCs reuse this origin/client.
 3. Create a Neon Postgres (free) database; connection string only in
    Render secret env.
-4. Bump footer version every deploy (v0.1 → v0.2 …); verify live
+4. Bump footer version every deploy (+0.1 each time); verify live
    footer, `/`, each mounted app, and unauthenticated APIs → 401.
 
 Render free sleeps when idle (~1 min wake); mounted apps' background

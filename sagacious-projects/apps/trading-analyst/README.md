@@ -5,7 +5,7 @@ Login-gated watchlist groups for Indian (NSE) stocks: the idea is
 analysis based on past historical data, for the stocks each user
 selects. No data is shown before login.
 
-Served via the [sagacious-projects gateway](../sagacious-projects/) at
+Served via the [sagacious-projects gateway](../../) at
 `/trading-analyst/`; also runs standalone (see below).
 
 ## Purpose
@@ -125,11 +125,11 @@ See `.env.example`. No secrets in repo — Render secret env only.
 
 ```sh
 # Standalone
-cd trading-analyst
+cd sagacious-projects/apps/trading-analyst
 GOOGLE_CLIENT_ID=<client id> node server.js   # http://localhost:3000
 
 # Via gateway (how it deploys)
-cd ../sagacious-projects
+cd ../../
 GOOGLE_CLIENT_ID=<client id> node server.js   # http://localhost:3000/trading-analyst/
 ```
 
@@ -139,9 +139,9 @@ Deployed as part of the gateway service — no separate service:
 
 1. Gateway service `sagacious-projects` in root `render.yaml`
    (rootDir `sagacious-projects`, build no-op, start `node server.js`)
-   auto-deploys on push to `main`. **First deploy:** verify in Render
-   logs that `../trading-analyst` is present in the build and the app
-   mounts (check `/trading-analyst/` and footer version).
+   auto-deploys on push to `main`. The app lives inside the gateway
+   rootDir (`apps/trading-analyst/`); verify it mounts (check
+   `/trading-analyst/` and footer version).
 2. One OAuth Web client for the gateway in the generic
    "Sagacious Projects" Google Cloud project (billing NOT enabled),
    display name e.g. "Sagacious Projects", authorised origins =
@@ -153,7 +153,7 @@ Deployed as part of the gateway service — no separate service:
 4. Bump footer version on every deploy (v0.1 → v0.2 …) and verify the
    live footer + `/trading-analyst/api/stocks` returns 401 signed out.
 
-If it graduates: give it its own Render service (rootDir
+If it graduates: move it out to its own folder/service (rootDir
 `trading-analyst`), OAuth client/origin and Neon DB, and redirect the
 gateway path. The code already runs standalone for that move.
 

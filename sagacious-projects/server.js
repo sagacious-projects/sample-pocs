@@ -12,8 +12,8 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 
 // Mounted POCs: path prefix -> app module exporting handle(req,res,basePath)
 // and init(). Add future POCs here.
-const tradingAnalyst = require('../trading-analyst/server.js');
-const dealsScanner = require('../deals-scanner/server.js');
+const tradingAnalyst = require('./apps/trading-analyst/server.js');
+const dealsScanner = require('./apps/deals-scanner/server.js');
 const MOUNTS = [
   { prefix: '/trading-analyst', app: tradingAnalyst },
   { prefix: '/deals-scanner', app: dealsScanner },

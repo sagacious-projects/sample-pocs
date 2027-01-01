@@ -7,7 +7,8 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
 
 - Public repo **github.com/sagacious-projects/sample-pocs**: a collection
   of small trial / proof-of-concept apps by Sagacious Projects.
-- Each POC is a self-contained folder, zero-dependency Node
+- Each gateway POC is a self-contained folder under
+  `sagacious-projects/apps/`, zero-dependency Node
   (`server.js`, `public/`, own README). Prefer simple code over
   frameworks.
 - Everything is **testing/draft**. Never put real/production data here.
@@ -50,7 +51,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   keeps its **own** Render service/URL
   (https://collecting-polls.onrender.com, footer v1.0). Do not move or
   rename it; shared links depend on it. The gateway only links to it.
-- **Gateway** (`sagacious-projects/`, footer v0.1): one Render free
+- **Gateway** (`sagacious-projects/`, footer v0.9): one Render free
   service serving newer POCs under paths, sharing one Google OAuth
   origin/client and one Neon database (separate state table per app):
   - `/` — project index
@@ -66,9 +67,9 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
 - If a POC graduates, move it to its own service/URL and redirect the
   gateway path. Until then, do not create per-POC Render services,
   OAuth clients or databases.
-- Render rootDir note: the gateway requires `../trading-analyst` —
-  verify sibling folders are present in the Render build on first
-  deploy (check logs; if absent, the mount strategy must change).
+- Render rootDir note: gateway apps live inside the rootDir at
+  `sagacious-projects/apps/<poc>/` and are required as
+  `./apps/<poc>/server.js`, so they are always in the Render build.
 
 ## Current POCs
 
@@ -92,7 +93,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   Deploys/restarts do not wipe data.
 - Launch plan: friends/family testing, then Reddit/LinkedIn/X.
 
-### Trading Analyst (`trading-analyst/`, v0.1, via gateway)
+### Trading Analyst (`sagacious-projects/apps/trading-analyst/`, v0.4, via gateway)
 
 - Login-gated watchlist groups for Indian (NSE) stocks; no data
   before Google login. No charts yet.
@@ -102,7 +103,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   trading.
 - State table `app_state_trading`. Detailed README in the folder.
 
-### Deals Scanner (`deals-scanner/`, v0.2, via gateway)
+### Deals Scanner (`sagacious-projects/apps/deals-scanner/`, v0.4, via gateway)
 
 - Grocery deal scanner; FirstClub enabled, Flipkart/Amazon/BigBasket/
   Zepto shown disabled. Browsing public; Google sign-in (gateway client)
@@ -140,17 +141,17 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
 
 ## Repo layout
 
-- `collecting-polls/` — Collecting Forms (own README)
+- `collecting-polls/` — Collecting Forms, own Render service (own README)
 - `sagacious-projects/` — gateway + project index (own README)
-- `trading-analyst/` — Trading Analyst POC (own README)
-- `deals-scanner/` — Deals Scanner POC (own README)
+  - `sagacious-projects/apps/trading-analyst/` — Trading Analyst POC (own README)
+  - `sagacious-projects/apps/deals-scanner/` — Deals Scanner POC (own README)
 - `docs/` — deployment notes and dated setup reports
 - `planning/` — TODOs and ideas (`planning/TODO.md`)
 - `render.yaml` — Render blueprint for all services
 
 ## Adding a new POC
 
-1. New folder `<poc-name>/` with app + detailed README (purpose,
+1. New folder `sagacious-projects/apps/<poc-name>/` with app + detailed README (purpose,
    architecture, data sources, env, deploy steps, roadmap,
    testing/draft notice, footer v0.1).
 2. Implement the mounting contract above; mount in
