@@ -8,10 +8,6 @@ $('#addOpt').onclick = () => {
   label.innerHTML = `Option ${n} <input class="opt">`;
   $('#options').appendChild(label);
 };
-$('#duration').onchange = (e) => {
-  $('#customHoursWrap').hidden = e.target.value !== 'customHours';
-  $('#endsAtWrap').hidden = e.target.value !== 'endsAt';
-};
 
 $('#create').onsubmit = async (e) => {
   e.preventDefault();
@@ -22,10 +18,9 @@ $('#create').onsubmit = async (e) => {
     targetGroup: f.get('targetGroup') || 'Everyone',
     tags: (f.get('tags') || '').split(','), voterMode: f.get('voterMode'),
   };
-  const d = f.get('duration');
-  if (d === 'customHours') body.customHours = Number(f.get('customHours'));
-  else if (d === 'endsAt') body.endsAt = new Date(f.get('endsAt')).toISOString();
-  else body.durationDays = Number(d);
+  const picker = e.target.querySelector('[data-picker]');
+  if (!picker.dataset.value) { $('#createErr').textContent = 'Please select an end date.'; return; }
+  body.endsAt = picker.dataset.value;
 
   const r = await fetch('/api/polls', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
   const data = await r.json();
@@ -236,7 +231,9 @@ $('#createForm').onsubmit = async (e) => {
   const r = await fetch('/api/forms', { method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ title: f.get('title'), description: f.get('description'),
       targetGroup: f.get('targetGroup') || 'Everyone', voterMode: f.get('voterMode'),
-      durationDays: Number(f.get('duration')), questions }) });
+      endsAt: (() => { const p = e.target.querySelector('[data-picker]');
+        if (!p.dataset.value) { $('#createFormErr').textContent = 'Please select an end date.'; throw new Error('no date'); }
+        return p.dataset.value; })(), questions }) });
   const data = await r.json();
   if (!r.ok) { $('#createFormErr').textContent = data.error; return; }
   e.target.reset();
@@ -339,3 +336,53 @@ if (new URLSearchParams(location.search).get('form')) {
     }
   }, 100);
 }
+
+// --- Two-month calendar date picker ---
+document.querySelectorAll('[data-picker]').forEach(picker => {
+  const btn = picker.querySelector('.datebtn');
+  const label = btn.querySelector('span');
+  const cal = picker.querySelector('.calendar');
+  const timeEl = picker.querySelector('.endtime');
+  let view = new Date(); view.setDate(1);
+  let selected = null;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const fmt = d => d.toLocaleDateString(undefined, { weekday:'short', day:'numeric', month:'short', year:'numeric' });
+  function commit() {
+    if (!selected) return;
+    const [hh, mm] = (timeEl.value || '23:59').split(':').map(Number);
+    const end = new Date(selected); end.setHours(hh, mm, 0, 0);
+    picker.dataset.value = end.toISOString();
+    label.textContent = fmt(selected) + ', ' + (timeEl.value || '23:59');
+  }
+  function monthHtml(base) {
+    const y = base.getFullYear(), m = base.getMonth();
+    const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+    let cells = '<div class="cal-head">' + first.toLocaleDateString(undefined,{month:'long',year:'numeric'}) + '</div><div class="cal-grid">';
+    cells += ['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => `<span class="cal-dow">${d}</span>`).join('');
+    for (let i = 0; i < first.getDay(); i++) cells += '<span></span>';
+    for (let d = 1; d <= days; d++) {
+      const date = new Date(y, m, d);
+      const dis = date < today;
+      const sel = selected && date.getTime() === selected.getTime();
+      const isToday = date.getTime() === today.getTime();
+      cells += `<button type="button" class="cal-day${sel?' sel':''}${isToday?' today':''}" data-date="${y}-${m}-${d}" ${dis?'disabled':''}>${d}</button>`;
+    }
+    return cells + '</div>';
+  }
+  function render() {
+    const next = new Date(view.getFullYear(), view.getMonth() + 1, 1);
+    cal.innerHTML = `<div class="cal-nav">
+        <button type="button" class="ghost cal-prev">‹ Prev</button>
+        <button type="button" class="ghost cal-next">Next ›</button></div>
+      <div class="cal-months"><div>${monthHtml(view)}</div><div>${monthHtml(next)}</div></div>`;
+    cal.querySelector('.cal-prev').onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
+    cal.querySelector('.cal-next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
+    cal.querySelectorAll('.cal-day').forEach(el => el.onclick = () => {
+      const [y, m, d] = el.dataset.date.split('-').map(Number);
+      selected = new Date(y, m, d); commit(); cal.hidden = true;
+    });
+  }
+  btn.onclick = () => { cal.hidden = !cal.hidden; if (!cal.hidden) render(); };
+  timeEl.onchange = commit;
+  document.addEventListener('click', e => { if (!picker.contains(e.target)) cal.hidden = true; });
+});

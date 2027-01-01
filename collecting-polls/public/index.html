@@ -15,11 +15,10 @@
     <div class="hero-copy">
       <p class="eyebrow">Collecting Polls</p>
       <h1>Ask the right people.<br><span class="accent">Collect real answers.</span></h1>
-      <p class="sub">Create a poll for your target group, set it live for 1–10 days
-      or a custom time, share it, and watch responses come in.</p>
+      <p class="sub">Create a poll for your target group, set an end date, share it, and watch responses come in.</p>
       <ul class="features">
         <li>🎯 Target groups &amp; tags</li>
-        <li>⏱️ 1–10 day or custom durations</li>
+        <li>⏱️ Pick any end date</li>
         <li>📊 Live results &amp; CSV export</li>
       </ul>
       <div class="demo-card" aria-hidden="true">
@@ -72,17 +71,13 @@
           <option value="google">Google-verified users only — sign-in mandatory</option>
         </select>
       </label>
-      <label>Duration
-        <select name="duration" id="duration">
-          <option value="1">1 day</option><option value="3">3 days</option>
-          <option value="5">5 days</option><option value="7">7 days</option>
-          <option value="10">10 days</option>
-          <option value="customHours">Custom hours…</option>
-          <option value="endsAt">Exact end date/time…</option>
-        </select>
+      <label>End date
+        <div class="datepicker" data-picker>
+          <button type="button" class="datebtn">📅 <span>Select end date</span></button>
+          <input type="time" class="endtime" value="23:59" aria-label="End time">
+          <div class="calendar" hidden></div>
+        </div>
       </label>
-      <label id="customHoursWrap" hidden>Hours <input type="number" name="customHours" min="1" max="720"></label>
-      <label id="endsAtWrap" hidden>Ends at <input type="datetime-local" name="endsAt"></label>
       <button type="submit">Post poll</button>
       <p class="err" id="createErr"></p>
     </form>
@@ -108,12 +103,12 @@
           <option value="google">Google-verified users only — sign-in mandatory</option>
         </select>
       </label>
-      <label>Duration
-        <select name="duration">
-          <option value="1">1 day</option><option value="3">3 days</option>
-          <option value="5">5 days</option><option value="7">7 days</option>
-          <option value="10">10 days</option>
-        </select>
+      <label>End date
+        <div class="datepicker" data-picker>
+          <button type="button" class="datebtn">📅 <span>Select end date</span></button>
+          <input type="time" class="endtime" value="23:59" aria-label="End time">
+          <div class="calendar" hidden></div>
+        </div>
       </label>
       <h3>Questions</h3>
       <div id="formQuestions"></div>
