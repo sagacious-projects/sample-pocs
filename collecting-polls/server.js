@@ -13,14 +13,48 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 
 function load() {
   try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); }
-  catch { return { polls: [], users: [], sessions: {} }; }
+  catch { return { polls: [], users: [], sessions: {}, forms: [] }; }
 }
+// Persistent storage: Neon Postgres (free tier) via its HTTP SQL API when
+// DATABASE_URL is set; JSON file locally otherwise. Whole app state is one
+// JSONB row — simple, durable across deploys/restarts, encrypted at rest
+// by Neon, TLS in transit.
+const DATABASE_URL = process.env.DATABASE_URL || '';
+async function neonQuery(query, params = []) {
+  const host = new URL(DATABASE_URL).host;
+  const r = await fetch(`https://${host}/sql`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Neon-Connection-String': DATABASE_URL },
+    body: JSON.stringify({ query, params }),
+  });
+  if (!r.ok) throw new Error('Neon query failed ' + r.status + ' ' + await r.text());
+  return r.json();
+}
+let saveTimer = null;
 function save(db) {
+  if (DATABASE_URL) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      neonQuery('INSERT INTO app_state (id, data) VALUES (1, $1::jsonb) ' +
+        'ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data', [JSON.stringify(db)])
+        .catch(e => console.error('DB save failed:', e.message));
+    }, 150);
+    return;
+  }
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
   fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
 }
 let db = load();
 db.users ||= []; db.sessions ||= {}; db.forms ||= [];
+async function initDb() {
+  if (!DATABASE_URL) { console.log('Storage: local JSON file'); return; }
+  await neonQuery('CREATE TABLE IF NOT EXISTS app_state (id int PRIMARY KEY, data jsonb NOT NULL)');
+  const res = await neonQuery('SELECT data FROM app_state WHERE id = 1');
+  const row = res.rows?.[0];
+  if (row?.data) { db = row.data; }
+  db.users ||= []; db.sessions ||= {}; db.forms ||= []; db.polls ||= [];
+  console.log('Storage: Neon Postgres,', db.polls.length, 'polls,', db.forms.length, 'forms loaded');
+}
 // --- Mailer: email each response to the poll creator via Gmail API ---
 // Env: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
 // (OAuth for sagacious.projects@gmail.com with gmail.send scope).
@@ -454,4 +488,5 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, { error: 'Not found' });
 });
 
-server.listen(PORT, () => console.log(`Poll app running on http://localhost:${PORT}`));
+initDb().catch(e => console.error('DB init failed:', e.message))
+  .finally(() => server.listen(PORT, () => console.log(`Poll app running on http://localhost:${PORT}`)));

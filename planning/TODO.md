@@ -51,7 +51,7 @@
 
 ## Security / storage (added 2027-01-01)
 
-- [ ] Move from JSON file to a real database with encryption at rest +
+- [x] Move from JSON file to Neon Postgres (free, encrypted at rest) with encryption at rest +
       backups, if Collecting Polls grows beyond POC/testing
       (today: HTTPS in transit, httpOnly session cookie, verified Google
       tokens, sanitized rich text; answers at rest are plain JSON on the

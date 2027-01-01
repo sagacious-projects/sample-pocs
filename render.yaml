@@ -9,6 +9,8 @@ services:
     envVars:
       - key: GOOGLE_CLIENT_ID
         value: 699206873229-qsfovopiprpmtv3hmq7kmhgtflnto977.apps.googleusercontent.com
+      - key: DATABASE_URL
+        sync: false
       - key: GMAIL_CLIENT_ID
         sync: false
       - key: GMAIL_CLIENT_SECRET
