@@ -66,3 +66,5 @@
 - [ ] Optional confirmation email to voter/filler
 - [ ] Duplicate poll/form button; close-early / extend end date
 - [ ] Search + sort on My polls/forms
+
+- [ ] Merge polls into forms (agreed 2027-01-01, after email fix): one Form model, "Quick poll" preset = 1 radio question with live % bars, migrate existing polls/votes, old ?poll= links redirect, keep site name "Collecting Polls" unchanged.
