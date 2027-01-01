@@ -48,3 +48,11 @@
 - [x] Checkbox questions (multiple answers) — useful for student assignments
 - [x] Rich text formatting for long answers (bold/italic/underline/lists/links); more formatting in questions and answers (bold, lists, links,
       maybe images/code) — plain text for now, add formatting editor later
+
+## Security / storage (added 2027-01-01)
+
+- [ ] Move from JSON file to a real database with encryption at rest +
+      backups, if Collecting Polls grows beyond POC/testing
+      (today: HTTPS in transit, httpOnly session cookie, verified Google
+      tokens, sanitized rich text; answers at rest are plain JSON on the
+      free server, durable copy is the response email to the creator)
