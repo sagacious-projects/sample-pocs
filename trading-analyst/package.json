@@ -1,0 +1,1 @@
+{"name":"trading-analyst","version":"0.1.0","description":"Watchlist groups for Indian (NSE) stocks with periodic price refresh","main":"server.js","scripts":{"start":"node server.js"},"engines":{"node":">=18"}}

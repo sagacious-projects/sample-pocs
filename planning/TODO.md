@@ -71,3 +71,21 @@
 - [ ] Groups (agreed concept 2027-01-01): creator-managed groups (HR->developers/employees, teacher->students), CSV upload (name,email) + manual add, select 1+ groups when creating form instead of emails; invited list per form, track who responded/pending, reminder email to pending, restrict form to invited emails (Google sign-in match) as option.
 - [ ] Launch plan (2027-01-01): user testing with friends/family, then launch + market on Reddit, LinkedIn, X.
 - [ ] Public polls: admin-created public opinion forms (elections, cricket etc.), discoverable via button from homepage, not cluttering landing.
+
+## Sagacious Projects gateway + Trading Analyst (added 2027-01-01)
+
+- [ ] Deploy `sagacious-projects` gateway (Render free, rootDir
+      `sagacious-projects`) to get its URL; verify the mounted
+      `../trading-analyst` code is present in the Render build.
+- [ ] Create ONE OAuth Web client for the gateway in the generic
+      "Sagacious Projects" Google Cloud project (display name
+      "Sagacious Projects"); authorised origins = gateway URL +
+      localhost:3000; Client ID into Render env `GOOGLE_CLIENT_ID`
+      (copy exactly from console, verify sign-in end-to-end).
+- [ ] Create Neon Postgres (free) for the gateway; `DATABASE_URL`
+      secret env only. Trading state table: `app_state_trading`.
+- [ ] Verify live: `/`, `/trading-analyst/`, Google sign-in, create
+      group, add stock, price refresh. Collecting Forms stays on its
+      own service/URL, unchanged.
+- [ ] Future POCs: mount under gateway paths; move to own service/URL
+      only if/when one graduates.

@@ -17,3 +17,15 @@ services:
         sync: false
       - key: GMAIL_REFRESH_TOKEN
         sync: false
+  - type: web
+    name: sagacious-projects
+    runtime: node
+    plan: free
+    rootDir: sagacious-projects
+    buildCommand: ""
+    startCommand: node server.js
+    envVars:
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false

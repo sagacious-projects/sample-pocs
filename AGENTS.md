@@ -7,10 +7,12 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
 
 - Public repo **github.com/sagacious-projects/sample-pocs**: a collection
   of small trial / proof-of-concept apps by Sagacious Projects.
-- Each POC is a self-contained folder (first: `collecting-polls/`).
-- Everything is **testing/draft**: no database, no persistent storage.
-  Apps use local JSON files that may reset. Never put real/production
-  data here.
+- Each POC is a self-contained folder, zero-dependency Node
+  (`server.js`, `public/`, own README). Prefer simple code over
+  frameworks.
+- Everything is **testing/draft**. Never put real/production data here.
+  Keep the testing/draft notice visible in each POC's UI until the
+  owner says testing is done.
 - Owner: Nithin. Projects account: **sagacious.projects@gmail.com**
   (GitHub username `sagacious-projects`, sign in with Google — there is
   no GitHub password).
@@ -18,74 +20,132 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
 ## Hard rules
 
 1. **Free only.** Never enable billing, add a payment method, or use a
-   paid service/tier without the owner's explicit approval.
+   paid service/tier without the owner's explicit approval. Render
+   free, Neon free, Google Cloud with billing NOT enabled.
 2. **No secrets in the repo, chat, or docs.** Passwords, OAuth client
-   secrets, refresh tokens, OTPs live only in the host's secret env
-   settings (Render dashboard) or the owner's password manager.
+   secrets, refresh tokens, database connection strings, OTPs live
+   only in Render secret env settings or the owner's password manager.
    OAuth *Client IDs* are public identifiers and may be recorded.
 3. **Copy Client IDs exactly from the console** and verify sign-in
-   end-to-end before sharing. (Lesson from 2027-01-01: a wrongly recorded
-   Client ID caused Google Error 401 invalid_client.)
-4. Keep the testing/draft notice visible in each POC's UI until the
-   owner says testing is done.
-5. Prefer zero-dependency, simple code over frameworks for POCs.
+   end-to-end before sharing. (Lesson from 2027-01-01: a wrongly
+   recorded Client ID caused Google Error 401 invalid_client; a Gmail
+   refresh token later failed `invalid_grant` after a secret mismatch —
+   regenerate secret + token together and update all env values at once.)
+4. **Version footer:** every app shows its version in the footer on all
+   screens. **Increment on every deploy** (v1.0 → v1.1 → v1.2 …; major
+   bump only when the owner decides). After deploying, verify the live
+   footer shows the new version — a failed deploy silently leaves the
+   previous version live, and the footer is how we catch it.
+5. **Verify deploys:** after push, check the live URL, footer version,
+   home page and key endpoints (e.g. unauthenticated API → 401). Check
+   Render Events/logs if the version did not change. Test the server
+   actually starts locally (`node server.js` + curl), not just
+   `node --check` — a missing function once passed syntax check and
+   crashed every deploy.
+6. Update docs/planning in the same commit as the change they describe.
 
-## Current POC: collecting-polls
+## Architecture: gateway for newer POCs
 
-- Zero-dependency Node app in `collecting-polls/`
-  (`server.js`, `public/`, JSON storage in `data/polls.json`, gitignored).
-- Live: **https://collecting-polls.onrender.com** (Render free tier,
-  auto-deploys on push to `main`; Render GitHub access limited to this
-  repo; build command is no-op `true`, start `node server.js`,
-  root directory `collecting-polls`).
-- Google sign-in (name + email) required to create polls; anyone with a
-  poll link can vote. Each vote is **emailed immediately to the poll
-  creator** via Gmail API from sagacious.projects@gmail.com — that is
-  the durable record; there is no database by design.
-- Env vars: `GOOGLE_CLIENT_ID` (public), `GMAIL_CLIENT_ID`,
+- **Collecting Forms** (`collecting-polls/`) predates the gateway and
+  keeps its **own** Render service/URL
+  (https://collecting-polls.onrender.com, footer v1.0). Do not move or
+  rename it; shared links depend on it. The gateway only links to it.
+- **Gateway** (`sagacious-projects/`, footer v0.1): one Render free
+  service serving newer POCs under paths, sharing one Google OAuth
+  origin/client and one Neon database (separate state table per app):
+  - `/` — project index
+  - `/trading-analyst/` — Trading Analyst (footer v0.1)
+  - `/<future-poc>/` — future POCs mount the same way
+- Mounting contract for a POC: `server.js` exports
+  `handle(req, res, basePath)` and `init()`, still runs standalone
+  (`require.main === module` listens); frontend fetch/asset paths are
+  prefix-aware (relative assets, `BASE` detection); session cookie
+  `Path` scoped to the base path; distinct Neon state table
+  (`app_state_<poc>`, env-overridable, validated identifier).
+- If a POC graduates, move it to its own service/URL and redirect the
+  gateway path. Until then, do not create per-POC Render services,
+  OAuth clients or databases.
+- Render rootDir note: the gateway requires `../trading-analyst` —
+  verify sibling folders are present in the Render build on first
+  deploy (check logs; if absent, the mount strategy must change).
+
+## Current POCs
+
+### Collecting Forms (`collecting-polls/`, v1.0)
+
+- Forms/surveys/quick polls (polls merged into forms 2027-01-01; old
+  `?poll=` links still work), groups with CSV upload, invitations,
+  responded/pending tracking, reminders, public polls by Admin,
+  About/Contact/Blog pages.
+- Identity is always explicit: anonymous / manual email / Google
+  account, nothing pre-selected. Creator cannot answer own form.
+  Responses are versioned (form version + response version + history);
+  edit-response supported.
+- Email: creator chooses instant-per-response or final summary at end
+  (CSV attached, Excel-ready; default). Public polls send no email.
+  Gmail API from sagacious.projects@gmail.com; env `GMAIL_CLIENT_ID`,
   `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` (secret, Render only).
   Without Gmail vars, mail queues to `data/outbox.json`.
-- Red sample/testing banner at top of site — remove only after friend
-  testing, when the owner says so.
-- Privacy policy page: `collecting-polls/public/privacy.html`
-  (required for Google OAuth publishing).
+- Storage: Neon Postgres free (project collecting-polls, AWS
+  Singapore) via `DATABASE_URL`; JSON file only for local dev.
+  Deploys/restarts do not wipe data.
+- Launch plan: friends/family testing, then Reddit/LinkedIn/X.
+
+### Trading Analyst (`trading-analyst/`, v0.1, via gateway)
+
+- Login-gated watchlist groups for Indian (NSE) stocks; no data
+  before Google login. No charts yet.
+- Stock master from NSE equity CSV (daily refresh, seed fallback);
+  prices from Yahoo Finance chart API every 10 minutes, **only for
+  symbols in some user's groups**. Not investment advice; not live
+  trading.
+- State table `app_state_trading`. Detailed README in the folder.
 
 ## Accounts / infrastructure (all free)
 
 - Gmail: sagacious.projects@gmail.com (recovery = owner's main Gmail).
-- GitHub: sagacious-projects (Continue with Google only).
+- GitHub: sagacious-projects (Continue with Google only). Render
+  GitHub access limited to this repo.
 - Google Cloud project: **"Sagacious Projects"** (`sagacious-projects`)
-  — intentionally **generic for all future apps**; each app gets its own
-  OAuth client inside it. Billing NOT enabled. Gmail API enabled.
-  Consent app "Collecting Polls" published to Production.
-- Render: free web service `collecting-polls`, no payment method.
-  Blueprint in root `render.yaml`.
+  — generic for all apps. Billing NOT enabled. Gmail API enabled.
+  Consent app "Collecting Polls" published to Production (privacy page
+  `collecting-polls/public/privacy.html`). Gateway POCs share **one**
+  OAuth Web client for the gateway origin; Collecting Forms keeps its
+  own client/origin.
+- Render: free web services `collecting-polls` and
+  `sagacious-projects`, no payment method. Blueprint in root
+  `render.yaml` (build command no-op, start `node server.js`).
+  Free tier sleeps when idle (~1 min wake); background jobs (price
+  refresh, final-summary emails) only run while awake and catch up on
+  wake. Neon free scales to zero, wakes in under a second.
 
 ## Repo layout
 
-- `collecting-polls/` — poll POC (own README inside)
+- `collecting-polls/` — Collecting Forms (own README)
+- `sagacious-projects/` — gateway + project index (own README)
+- `trading-analyst/` — Trading Analyst POC (own README)
 - `docs/` — deployment notes and dated setup reports
-  (start with `docs/setup-report-2027-01-01.md` for full history)
 - `planning/` — TODOs and ideas (`planning/TODO.md`)
-- `render.yaml` — Render blueprint for all POC services
+- `render.yaml` — Render blueprint for all services
 
 ## Adding a new POC
 
-1. New folder `<poc-name>/` with app + README (how to run/deploy, where
-   data lives, testing/draft notice).
-2. Add a service entry to `render.yaml` (free plan).
-3. If it needs Google sign-in/APIs: new OAuth client in the generic
-   Sagacious Projects Google Cloud project; add its Render URL as an
-   authorised origin; privacy page if publishing consent.
-4. Update root `README.md` POC table and `planning/TODO.md`.
+1. New folder `<poc-name>/` with app + detailed README (purpose,
+   architecture, data sources, env, deploy steps, roadmap,
+   testing/draft notice, footer v0.1).
+2. Implement the mounting contract above; mount in
+   `sagacious-projects/server.js` (`MOUNTS`) + index card. No new
+   Render service/OAuth client/database.
+3. Update root `README.md` table, `planning/TODO.md`, and this file if
+   architecture/rules change.
+4. Bump the gateway footer version for the deploy; verify live.
 
 ## Workflow
 
-- Commit to `main` with clear messages; pushing auto-deploys Render.
-- Update docs/planning in the same commit as the change they describe.
-- After deploying, verify the live URL (home page + key endpoints).
-
-- Collecting Polls storage: Neon Postgres free tier (project
-  collecting-polls, AWS Singapore) via DATABASE_URL secret env on
-  Render; JSON file only for local dev. Never commit connection
-  strings. Deploys/restarts no longer wipe data.
+- Commit to `main` with clear messages **only when the owner says to**
+  (pushing auto-deploys Render). When told not to commit, leave changes
+  in the working tree and say so.
+- Before committing: `node --check` every JS file, run the server
+  locally and curl key routes (home, mounted app, unauthenticated API
+  → 401).
+- After deploying: verify live footer version + endpoints (rule 5).

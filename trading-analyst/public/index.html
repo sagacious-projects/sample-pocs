@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Analyst</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<div class="draftbanner">Sample / testing project — data may reset. Not investment advice.</div>
+
+<!-- Landing (signed out): minimal, no data before login -->
+<section id="landing" class="view">
+  <div class="hero">
+    <p class="eyebrow">Trading Analyst</p>
+    <h1>Analysis based on past historical data, for the stocks you select.</h1>
+    <p class="sub">Create watchlist groups of Indian (NSE) stocks you are
+      interested in. Prices refresh every 10 minutes — only for your selected stocks.</p>
+    <div id="googleBtn"></div>
+    <p class="small" id="signinNote">Sign in to see your watchlists.</p>
+  </div>
+</section>
+
+<!-- App (signed in) -->
+<section id="app" class="view" hidden>
+  <header>
+    <h1>Trading Analyst</h1>
+    <div class="headright">
+      <span id="whoami"></span>
+      <button type="button" id="refreshPrices" class="ghost">↻ Refresh prices</button>
+      <button type="button" id="logout" class="ghost">Log out</button>
+    </div>
+  </header>
+  <main>
+    <div class="viewhead">
+      <h2>My watchlist groups</h2>
+      <button type="button" id="newGroupBtn">+ New group</button>
+    </div>
+    <form id="createGroup" class="card" hidden>
+      <label>Group name
+        <input name="name" required maxlength="80" placeholder="e.g. Long-term, Banking, Watch closely">
+      </label>
+      <button type="submit">Create group</button>
+      <p class="err" id="createGroupErr"></p>
+    </form>
+    <p class="small" id="masterNote"></p>
+    <div id="groups"></div>
+  </main>
+</section>
+
+<footer class="sitefoot">Trading Analyst · Prices via Yahoo Finance, refreshed every 10 minutes · v0.1</footer>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
