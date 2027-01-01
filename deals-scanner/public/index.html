@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deals Scanner</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="draftbanner">Sample / testing project — data may reset. Prices change; verify in the app before buying.</div>
+<main class="view">
+  <header>
+    <div>
+      <h1>🏷️ Deals Scanner</h1>
+      <p class="sub">Genuine deals judged against stored price history, not inflated MRPs.
+        No login needed.</p>
+    </div>
+    <button id="scanBtn" class="ghost smallbtn" type="button">Scan now</button>
+  </header>
+
+  <section class="portals" id="portals" aria-label="Portals"></section>
+  <p class="meta" id="meta"></p>
+
+  <section class="controls">
+    <input id="q" type="search" placeholder="Search brand, product or category…">
+    <select id="category"><option value="">All categories</option></select>
+    <select id="band">
+      <option value="0">Any discount</option>
+      <option value="30">30%+ off</option>
+      <option value="50">50%+ off</option>
+      <option value="60">60%+ off</option>
+      <option value="70">70%+ off</option>
+    </select>
+    <select id="verdict">
+      <option value="">All verdicts</option>
+      <option value="steal">🔥 Steal</option>
+      <option value="good">✅ Good deal</option>
+      <option value="ok">➖ OK</option>
+      <option value="inflated">⚠️ Inflated MRP</option>
+    </select>
+  </section>
+
+  <section id="steals"></section>
+  <section id="deals"><p class="empty">Loading deals…</p></section>
+
+  <section class="logs">
+    <h2>Logs <button id="logsBtn" class="ghost smallbtn" type="button">Refresh</button></h2>
+    <pre id="logBox">…</pre>
+  </section>
+</main>
+<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v0.1</footer>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

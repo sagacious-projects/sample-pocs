@@ -18,6 +18,7 @@ database (separate state table per app):
 ```
 https://sagacious-projects.onrender.com/                 project index
 https://sagacious-projects.onrender.com/trading-analyst  Trading Analyst
+https://sagacious-projects.onrender.com/deals-scanner    Deals Scanner
 https://sagacious-projects.onrender.com/<future-poc>     future POCs
 ```
 
@@ -35,6 +36,7 @@ https://sagacious-projects.onrender.com/<future-poc>     future POCs
 |---|---|---|
 | [collecting-polls](collecting-polls/) | **Collecting Forms** — forms, surveys, quick polls, groups, invitations/reminders, email summaries | Own service: collecting-polls.onrender.com (footer **v1.0**) |
 | [sagacious-projects](sagacious-projects/) | **Gateway** — project index + mounts newer POCs under paths | sagacious-projects.onrender.com (footer v0.1) |
+| [deals-scanner](deals-scanner/) | **Deals Scanner** — grocery deals judged against stored price history (FirstClub first, no login, JSON API + logs) | `/deals-scanner` via gateway (footer v0.1) |
 | [trading-analyst](trading-analyst/) | **Trading Analyst** — watchlist groups for Indian (NSE) stocks, prices every 10 min for selected stocks only | `/trading-analyst` via gateway (footer v0.1) |
 
 ## Version footer rule

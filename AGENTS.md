@@ -55,6 +55,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   origin/client and one Neon database (separate state table per app):
   - `/` — project index
   - `/trading-analyst/` — Trading Analyst (footer v0.1)
+  - `/deals-scanner/` — Deals Scanner (footer v0.1)
   - `/<future-poc>/` — future POCs mount the same way
 - Mounting contract for a POC: `server.js` exports
   `handle(req, res, basePath)` and `init()`, still runs standalone
@@ -101,6 +102,20 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   trading.
 - State table `app_state_trading`. Detailed README in the folder.
 
+### Deals Scanner (`deals-scanner/`, v0.1, via gateway)
+
+- No-login grocery deal scanner; FirstClub enabled, Flipkart/Amazon/
+  BigBasket/Zepto shown disabled. Price history stored per product;
+  verdict (steal/good/ok/inflated), threshold and expected price derived
+  from history median/min, not MRP. Steal-deals section, category/discount
+  filters, logs in UI + `GET /api/logs`, JSON API (`/api/deals`,
+  `/api/products/:fsn`, `/api/portals`) for AI filtering.
+- FirstClub search requires a logged-in session (guest = 401), and no
+  credentials live on the server: `POST /api/scan` tries guest search and
+  logs the limitation; real data arrives via `POST /api/ingest` from the
+  local Muse scanner. State table `app_state_deals`. Detailed README in
+  the folder.
+
 ## Accounts / infrastructure (all free)
 
 - Gmail: sagacious.projects@gmail.com (recovery = owner's main Gmail).
@@ -124,6 +139,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
 - `collecting-polls/` — Collecting Forms (own README)
 - `sagacious-projects/` — gateway + project index (own README)
 - `trading-analyst/` — Trading Analyst POC (own README)
+- `deals-scanner/` — Deals Scanner POC (own README)
 - `docs/` — deployment notes and dated setup reports
 - `planning/` — TODOs and ideas (`planning/TODO.md`)
 - `render.yaml` — Render blueprint for all services

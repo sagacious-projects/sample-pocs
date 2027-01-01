@@ -89,3 +89,14 @@
       own service/URL, unchanged.
 - [ ] Future POCs: mount under gateway paths; move to own service/URL
       only if/when one graduates.
+
+## Deals Scanner (added 2027-01-01)
+
+- [ ] Verify live after deploy: `/deals-scanner/` (footer v0.1), gateway
+      footer bump, `/api/deals`, `/api/logs`, `/api/portals`.
+- [ ] Scheduled Muse ingest from the local FirstClub scanner
+      (`POST /api/ingest`) so price history builds daily; consider
+      `INGEST_TOKEN` env on the gateway service.
+- [ ] More portals (Flipkart/Amazon/BigBasket/Zepto) when a free,
+      credential-free data source exists; flip `enabled` in `PORTALS`.
+- [ ] Per-user watchlists/alerts and history sparklines (see folder README).

@@ -1,0 +1,1 @@
+{"name":"deals-scanner","version":"0.1.0","description":"Price-history deal scanner for grocery portals (FirstClub first)","main":"server.js","scripts":{"start":"node server.js"},"engines":{"node":">=18"}}
