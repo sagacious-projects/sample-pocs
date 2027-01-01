@@ -30,7 +30,7 @@ $('#create').onsubmit = async (e) => {
   const r = await fetch('/api/polls', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
   const data = await r.json();
   if (!r.ok) { $('#createErr').textContent = data.error; return; }
-  e.target.reset(); };
+  e.target.reset(); toast('🎉 Poll posted! Share it with your group.'); load(); };
 
 async function vote(id, option) {
   const r = await fetch(`/api/polls/${id}/vote`, {
@@ -40,6 +40,7 @@ async function vote(id, option) {
   const data = await r.json();
   if (!r.ok) { alert(data.error); return; }
   voted[id] = option; localStorage.voted = JSON.stringify(voted);
+  toast('✅ Vote recorded — thanks!');
   load();
 }
 
@@ -92,7 +93,7 @@ $('#filterStatus').onchange = load;
 // --- Google sign-in gate ---
 async function initAuth() {
   const me = await (await fetch('/api/me')).json();
-  if (me) return showApp(me.name);
+  if (me) return showApp(me.name, false);
   const { googleClientId } = await (await fetch('/api/config')).json();
   if (!googleClientId) {
     document.querySelector('#authErr').textContent =
@@ -108,18 +109,36 @@ async function initAuth() {
   else window.addEventListener('load', render);
 }
 async function onGoogle(resp) {
+  document.querySelector('#signinStatus').textContent = 'Signing you in…';
   const r = await fetch('/api/auth/google', { method: 'POST',
     headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ credential: resp.credential }) });
   const data = await r.json();
-  if (!r.ok) { document.querySelector('#authErr').textContent = data.error; return; }
+  if (!r.ok) { document.querySelector('#signinStatus').textContent=''; document.querySelector('#authErr').textContent = data.error; return; }
+  document.querySelector('#signinStatus').textContent = 'Welcome, ' + data.name + ' 👋';
   showApp(data.name);
 }
-function showApp(name) {
-  document.querySelector('#landing').hidden = true;
-  document.querySelector('#app').hidden = false;
+function toast(msg) {
+  const el = document.querySelector('#toast');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3200);
+}
+function showApp(name, animate = true) {
+  const landing = document.querySelector('#landing');
+  const app = document.querySelector('#app');
   document.querySelector('#whoami').textContent = 'Hi, ' + name;
-  load();
+  const reveal = () => {
+    landing.hidden = true;
+    app.hidden = false;
+    app.classList.remove('entering'); void app.offsetWidth;
+    app.classList.add('entering');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    load();
+  };
+  if (animate && !landing.hidden) {
+    landing.classList.add('leaving');
+    setTimeout(reveal, 380);
+  } else reveal();
 }
 document.querySelector('#logout').onclick = async () => {
   await fetch('/api/auth/logout', { method: 'POST' });

@@ -11,7 +11,7 @@
 <div class="testing-banner" role="alert">🔴 SAMPLE / TESTING APPLICATION — for testing by a few friends only. Data may reset at any time; do not enter sensitive information.</div>
 
 <!-- Landing / welcome view (shown when signed out) -->
-<section id="landing">
+<section id="landing" class="view">
   <div class="hero">
     <div class="hero-copy">
       <p class="eyebrow">Sample POC · Testing / draft application</p>
@@ -35,6 +35,7 @@
       <p>Sign in with your Google account to create and manage your polls.
       We only read your <b>name and email</b> — responses to your polls are emailed to you.</p>
       <div id="googleBtn"></div>
+      <p id="signinStatus"></p>
       <p class="err" id="authErr"></p>
       <p class="small">New here? Signing in creates your account automatically.
       Returning? Same button logs you back in.</p>
@@ -43,7 +44,7 @@
 </section>
 
 <!-- App view (shown when signed in) -->
-<section id="app" hidden>
+<section id="app" class="view" hidden>
 <header>
   <div class="headrow"><h1>📊 Collecting Polls</h1>
     <div><span id="whoami"></span> <button id="logout" class="ghost light">Log out</button></div>
@@ -87,6 +88,7 @@
   </section>
 </main>
 </section>
+<div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>
 </html>
