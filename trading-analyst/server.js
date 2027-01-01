@@ -17,6 +17,9 @@ const DATA_FILE = path.join(__dirname, 'data', 'trading.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PRICE_INTERVAL_MS = 10 * 60 * 1000;
 const MASTER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const HISTORY_TTL_MS = 24 * 60 * 60 * 1000;
+const HISTORY_RANGES = ['1mo','3mo','6mo','1y','5y','max'];
+const HISTORY_CACHE_MAX = 200;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
@@ -85,6 +88,7 @@ let db = load();
 function ensureShape() {
   db.users ||= []; db.sessions ||= {}; db.groups ||= []; // watchlist groups
   db.prices ||= {}; // symbol -> {price, prevClose, changePct, currency, at, stale}
+  db.historyCache ||= {}; // 'SYM|range' -> {fetchedAt, points:[{t,o,h,l,c,v}]}
   if (!Array.isArray(db.stockMaster) || !db.stockMaster.length) {
     db.stockMaster = SEED_STOCKS; db.masterUpdatedAt = null; // seed = stale, refresh soon
   }
@@ -221,6 +225,53 @@ async function refreshPrices() {
   return { ok: true, count: symbols.length, updated: ok, failed };
 }
 
+// ---- Historical data (Yahoo chart API, on demand + 24h cache) ----
+// Fetched only when a user opens a stock in their groups; never bulk-stored.
+async function fetchHistory(symbol, range) {
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' +
+    encodeURIComponent(symbol) + '.NS?interval=1d&range=' + range;
+  const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
+  if (!r.ok) throw new Error('Yahoo HTTP ' + r.status);
+  const data = await r.json();
+  const result = data?.chart?.result?.[0];
+  const ts = result?.timestamp || [];
+  const q = result?.indicators?.quote?.[0] || {};
+  const adj = result?.indicators?.adjclose?.[0]?.adjclose || [];
+  const round = v => v == null ? null : Math.round(v * 100) / 100;
+  const points = [];
+  for (let i = 0; i < ts.length; i++) {
+    if (q.close?.[i] == null) continue; // filter nulls (non-trading days)
+    const pt = { t: ts[i], o: round(q.open?.[i]), h: round(q.high?.[i]),
+      l: round(q.low?.[i]), c: round(q.close[i]), v: q.volume?.[i] ?? null };
+    if (adj[i] != null) pt.a = round(adj[i]);
+    points.push(pt);
+  }
+  if (!points.length) throw new Error('No history in Yahoo response');
+  return points;
+}
+function pruneHistoryCache() {
+  const keys = Object.keys(db.historyCache);
+  if (keys.length <= HISTORY_CACHE_MAX) return;
+  keys.sort((a, b) => new Date(db.historyCache[a].fetchedAt) - new Date(db.historyCache[b].fetchedAt));
+  for (const k of keys.slice(0, keys.length - HISTORY_CACHE_MAX)) delete db.historyCache[k];
+}
+async function getHistory(symbol, range) {
+  const key = symbol + '|' + range;
+  const hit = db.historyCache[key];
+  if (hit && Date.now() - new Date(hit.fetchedAt).getTime() < HISTORY_TTL_MS)
+    return { symbol, range, points: hit.points, cached: true, fetchedAt: hit.fetchedAt };
+  try {
+    const points = await fetchHistory(symbol, range);
+    db.historyCache[key] = { fetchedAt: new Date().toISOString(), points };
+    pruneHistoryCache(); save();
+    return { symbol, range, points, cached: false, fetchedAt: db.historyCache[key].fetchedAt };
+  } catch (e) {
+    if (hit) return { symbol, range, points: hit.points, cached: true, stale: true,
+      fetchedAt: hit.fetchedAt }; // serve stale cache rather than fail
+    throw e;
+  }
+}
+
 // ---- Auth (Google Sign-In, tokeninfo verification) ----
 function sessionUser(req) {
   const m = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
@@ -341,6 +392,19 @@ async function handle(req, res, basePath = '') {
     if (url.pathname === '/api/prices/refresh' && req.method === 'POST') {
       return send(res, 200, await refreshPrices());
     }
+    if (parts[1] === 'history' && parts.length === 3 && req.method === 'GET') {
+      const symbol = decodeURIComponent(parts[2]).toUpperCase();
+      const range = url.searchParams.get('range') || '1y';
+      if (!HISTORY_RANGES.includes(range))
+        return send(res, 400, { error: 'Range must be one of ' + HISTORY_RANGES.join(', ') });
+      const inMine = db.groups.some(g => g.ownerId === user.id && (g.symbols || []).includes(symbol));
+      if (!inMine) return send(res, 403, { error: 'Add ' + symbol + ' to one of your groups first' });
+      try { return send(res, 200, await getHistory(symbol, range)); }
+      catch (e) {
+        console.error('History fetch failed', symbol, range, e.message);
+        return send(res, 502, { error: 'Could not fetch history for ' + symbol });
+      }
+    }
     if (parts[1] === 'groups') {
       const mine = () => db.groups.filter(g => g.ownerId === user.id);
       if (parts.length === 2 && req.method === 'GET') {
@@ -431,4 +495,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handle, init };
+module.exports = { handle, init, fetchHistory, getHistory };

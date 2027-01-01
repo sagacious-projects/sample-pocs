@@ -115,7 +115,7 @@ function groupEl(g) {
   const div = document.createElement('section');
   div.className = 'group';
   const rows = g.stocks.map(s => `
-    <tr>
+    <tr class="stockrow" data-stock="${esc(s.symbol)}" data-name="${esc(s.name)}" title="View history">
       <td><span class="sym">${esc(s.symbol)}</span><br><span class="sname">${esc(s.name)}</span></td>
       <td class="price">${s.price ? fmtPrice(s.price.price) : '—'}</td>
       <td>${fmtChange(s.price)}</td>
@@ -159,6 +159,10 @@ function groupEl(g) {
     };
   });
 
+  div.querySelectorAll('.stockrow').forEach(row => {
+    row.onclick = (e) => { if (!e.target.closest('[data-remove]'))
+      openDetail(row.dataset.stock, row.dataset.name); };
+  });
   const input = div.querySelector('.addstock input');
   const results = div.querySelector('.results');
   let debounce;
@@ -194,4 +198,74 @@ function groupEl(g) {
   input.onblur = () => setTimeout(() => { results.hidden = true; }, 200);
   return div;
 }
+// ---- Stock detail: historical chart (on demand, server-cached 24h) ----
+const RANGES = [['1mo','1M'],['3mo','3M'],['6mo','6M'],['1y','1Y'],['5y','5Y'],['max','Max']];
+let detailSymbol = null, detailRange = '1y';
+function openDetail(symbol, name) {
+  detailSymbol = symbol; detailRange = '1y';
+  $('#detailTitle').textContent = symbol;
+  $('#detailSub').textContent = name || '';
+  $('#detail').hidden = false;
+  document.body.style.overflow = 'hidden';
+  renderRangeBtns(); loadHistory();
+}
+function closeDetail() { $('#detail').hidden = true; document.body.style.overflow = ''; }
+$('#detailClose').onclick = closeDetail;
+$('#detail').onclick = (e) => { if (e.target.id === 'detail') closeDetail(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+function renderRangeBtns() {
+  $('#rangeBtns').innerHTML = RANGES.map(([r, label]) =>
+    `<button type="button" class="rangebtn${r === detailRange ? ' active' : ''}" data-range="${r}">${label}</button>`).join('');
+  $('#rangeBtns').querySelectorAll('[data-range]').forEach(b => {
+    b.onclick = () => { detailRange = b.dataset.range; renderRangeBtns(); loadHistory(); };
+  });
+}
+async function loadHistory() {
+  $('#detailStats').innerHTML = '';
+  $('#detailChart').innerHTML = '<p class="empty">Loading history…</p>';
+  $('#detailNote').textContent = '';
+  const sym = detailSymbol, range = detailRange;
+  let d;
+  try {
+    const r = await fetch(`${BASE}/api/history/${encodeURIComponent(sym)}?range=${range}`);
+    d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not load history');
+  } catch (e) {
+    if (sym === detailSymbol) $('#detailChart').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    return;
+  }
+  if (sym !== detailSymbol || range !== detailRange) return; // stale response
+  const pts = d.points || [];
+  if (!pts.length) { $('#detailChart').innerHTML = '<p class="empty">No data for this period.</p>'; return; }
+  const first = pts[0].c, last = pts[pts.length - 1].c;
+  const hi = Math.max(...pts.map(p => p.h ?? p.c)), lo = Math.min(...pts.map(p => p.l ?? p.c));
+  const pct = first ? ((last - first) / first) * 100 : 0;
+  const cls = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
+  const fmtD = (t) => new Date(t * 1000).toLocaleDateString('en-IN',
+    { day: 'numeric', month: 'short', year: '2-digit' });
+  $('#detailStats').innerHTML = `
+    <div><span class="statlabel">Latest close</span><strong>${fmtPrice(last)}</strong></div>
+    <div><span class="statlabel">Period change</span><strong class="${cls}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</strong></div>
+    <div><span class="statlabel">High</span><strong>${fmtPrice(hi)}</strong></div>
+    <div><span class="statlabel">Low</span><strong>${fmtPrice(lo)}</strong></div>`;
+  // Simple SVG line chart of close
+  const W = 720, H = 260, PAD = 8;
+  const min = Math.min(...pts.map(p => p.c)), max = Math.max(...pts.map(p => p.c));
+  const span = (max - min) || 1;
+  const x = (i) => PAD + (i / Math.max(1, pts.length - 1)) * (W - 2 * PAD);
+  const y = (v) => PAD + (1 - (v - min) / span) * (H - 2 * PAD);
+  const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.c).toFixed(1)}`).join(' ');
+  const color = pct >= 0 ? '#15803d' : '#b91c1c';
+  $('#detailChart').innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
+      aria-label="${esc(sym)} close price chart">
+      <polygon points="${PAD},${H - PAD} ${line} ${W - PAD},${H - PAD}" fill="${color}" opacity="0.08"/>
+      <polyline points="${line}" fill="none" stroke="${color}" stroke-width="2"
+        stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="chartaxis"><span>${fmtD(pts[0].t)}</span><span>${fmtD(pts[pts.length - 1].t)}</span></div>`;
+  $('#detailNote').textContent = `${pts.length} trading days · daily close via Yahoo Finance` +
+    (d.cached ? ' · cached' : '') + (d.stale ? ' (stale — refresh failed)' : '');
+}
+
 initAuth();

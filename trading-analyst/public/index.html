@@ -39,7 +39,21 @@
   </main>
 </section>
 
-<footer class="sitefoot">Trading Analyst · Prices via Yahoo Finance, refreshed every 10 minutes · v0.3</footer>
+
+<!-- Stock detail / history -->
+<div id="detail" class="modal" hidden>
+  <div class="modalcard" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="detailhead">
+      <div><h2 id="detailTitle"></h2><p class="small" id="detailSub"></p></div>
+      <button type="button" id="detailClose" class="iconbtn" aria-label="Close">✕</button>
+    </div>
+    <div class="rangebtns" id="rangeBtns"></div>
+    <div id="detailStats" class="detailstats"></div>
+    <div id="detailChart" class="detailchart"></div>
+    <p class="small" id="detailNote"></p>
+  </div>
+</div>
+<footer class="sitefoot">Trading Analyst · Prices via Yahoo Finance, refreshed every 10 minutes · v0.4</footer>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>

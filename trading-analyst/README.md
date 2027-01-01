@@ -1,4 +1,4 @@
-# Trading Analyst (POC v0.1)
+# Trading Analyst (POC v0.4)
 
 Sample/testing project — **not investment advice**, not live trading.
 Login-gated watchlist groups for Indian (NSE) stocks: the idea is
@@ -15,8 +15,8 @@ Served via the [sagacious-projects gateway](../sagacious-projects/) at
   of tracking the whole market.
 - Show current price and % change vs previous close for just those
   stocks, refreshed periodically — enough for analysis, not trading.
-- Foundation for later historical-data analysis (charts, indicators)
-  on the selected stocks only.
+- Historical chart per selected stock (tap a stock row): 1M/3M/6M/1Y/5Y/Max
+  daily close, period change, high/low — fetched on demand, cached 24h.
 
 ## Architecture
 
@@ -36,7 +36,8 @@ Served via the [sagacious-projects gateway](../sagacious-projects/) at
   SQL identifier), distinct from collecting-polls' `app_state`, so one
   Neon database can host both. Locally: `data/trading.json`
   (gitignored). State shape: `users`, `sessions`, `groups`
-  (watchlists: owner, name, symbols), `prices` (per symbol),
+  (watchlists: owner, name, symbols), `prices` (per symbol), `historyCache`
+  (`SYM|range` → points, 24h TTL, max ~200 entries),
   `stockMaster`, `masterUpdatedAt`.
 - Background work starts in `init()` (idempotent): daily stock-master
   refresh check, 10-minute price refresh. On Render free tier these
@@ -48,6 +49,7 @@ Served via the [sagacious-projects gateway](../sagacious-projects/) at
 |---|---|---|
 | Stock master (symbol + company name) | NSE equity list CSV: `https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv` | ~2,669 symbols when fetched 2027-01-01. Browser UA + Referer headers. Seed of ~120 major NSE symbols hardcoded so search works before/without a refresh. |
 | Prices | Yahoo Finance chart API: `https://query1.finance.yahoo.com/v8/finance/chart/<SYMBOL>.NS?interval=1d&range=5d` | Uses `regularMarketPrice`, `chartPreviousClose`/`previousClose`, currency, exchange from response meta. Unofficial API — may break/rate-limit; failures keep the old price marked stale. |
+| History | Yahoo Finance chart API: `https://query1.finance.yahoo.com/v8/finance/chart/<SYMBOL>.NS?interval=1d&range=<range>` | Daily OHLCV (+ adjclose when present), fetched **on demand** only when a user opens a stock in their groups — never bulk-stored. Cached in state 24h per symbol+range. |
 
 No paid data feeds (free-only rule). Prices are indicative/delayed —
 never present them as live trading data.
@@ -67,6 +69,18 @@ never present them as live trading data.
   `stale: true`; the UI shows price, % change vs previous close, and
   last-updated time (with "stale"/"pending" markers).
 
+## Historical data
+
+- Tap/click a stock row → detail modal with range buttons
+  (1M 3M 6M 1Y 5Y Max), SVG line chart of daily close, latest close,
+  period change %, period high/low.
+- Server fetches Yahoo chart API on demand and caches points in
+  `db.historyCache` for 24h (key `SYM|range`, pruned to ~200 entries,
+  oldest out). Fresh cache is served with `cached: true`; if a refresh
+  fails, stale cache is served (`stale: true`) instead of erroring.
+- Only symbols in the requesting user's groups are allowed — history
+  is never fetched/stored for the whole market.
+
 ## Groups (watchlists)
 
 - After login: create / rename / delete named groups; search NSE
@@ -77,7 +91,10 @@ never present them as live trading data.
   `GET|POST /api/groups`, `PUT|DELETE /api/groups/:id`,
   `POST /api/groups/:id/stocks`, `DELETE /api/groups/:id/stocks/:symbol`,
   `GET /api/stocks?q=`, `POST /api/stocks/refresh-master`,
-  `POST /api/prices/refresh`.
+  `POST /api/prices/refresh`,
+  `GET /api/history/:symbol?range=1mo|3mo|6mo|1y|5y|max`
+  (symbol must be in the user's groups, else 403; returns
+  `{symbol, range, points:[{t,o,h,l,c,v}], cached, fetchedAt}`).
 
 ## Auth
 
@@ -142,7 +159,7 @@ gateway path. The code already runs standalone for that move.
 
 ## Roadmap
 
-- Historical price storage for watched symbols + charts
+- Indicators on history (moving averages, ranges)
 - Simple indicators/analysis on past data (moving averages, ranges)
 - Alerts (e.g. price moves beyond a threshold) — email via the
   existing Gmail setup, opt-in only
