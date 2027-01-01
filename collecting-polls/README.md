@@ -49,3 +49,9 @@ See ../docs/deployment.md. Zero dependencies; honours `PORT`.
 > next to server.js, created at runtime). There is no database and no
 > persistent storage — on most free hosts the disk is ephemeral, so
 > polls/votes may reset on redeploy or restart. That is fine for testing.
+
+## External services
+Google Sign-In and Gmail API only. QR codes for share links are generated
+locally in the browser by `public/qrcode.js` (no dependency, no external
+QR service — the form link never leaves the site). WhatsApp sharing is a
+plain `wa.me` link the user taps.

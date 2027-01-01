@@ -176,7 +176,7 @@ async function loadForms() {
       <button type="button" class="ghost copyLink">Copy</button>
       <a class="ghost waShare" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(f.title + ' ' + location.origin + '/?form=' + f.id)}">WhatsApp</a>
       <button type="button" class="ghost qrBtn">QR</button></div>
-      <div class="qrbox" hidden><img alt="QR code" width="180" height="180" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.origin + '/?form=' + f.id)}"></div>
+      <div class="qrbox" hidden></div>
       <div class="identity"></div>
       <div class="formlayout"><div class="progressrail"></div><form class="fillform"></form></div>
       <div class="pagenav"></div>
@@ -204,7 +204,11 @@ async function loadForms() {
               : esc(r.answers[qi] || '')}</p>`).join('')}
           </div>`).join('') || '<p>No responses yet.</p>'}</div>` : ''}`;
     const efb = div.querySelector('.editFormBtn'); if (efb) efb.onclick = () => editForm(f);
-    const qfb = div.querySelector('.qrBtn'); if (qfb) qfb.onclick = () => { div.querySelector('.qrbox').hidden = !div.querySelector('.qrbox').hidden; };
+    const qfb = div.querySelector('.qrBtn'); if (qfb) qfb.onclick = () => {
+      const box = div.querySelector('.qrbox');
+      if (!box.innerHTML) box.innerHTML = QRCode.toSvg(location.origin + '/?form=' + f.id, 180);
+      box.hidden = !box.hidden;
+    };
     const dfb = div.querySelector('.dupFormBtn'); if (dfb) dfb.onclick = async () => { await fetch(`/api/forms/${f.id}/duplicate`, {method:'POST'}); toast('Duplicated'); loadForms(); };
     const cfb = div.querySelector('.closeFormBtn'); if (cfb) cfb.onclick = async () => { if (confirm('Close this form now?')) { await fetch(`/api/forms/${f.id}/close`, {method:'POST'}); toast('Form closed'); loadForms(); } };
     const rb = div.querySelector('.remindBtn');
