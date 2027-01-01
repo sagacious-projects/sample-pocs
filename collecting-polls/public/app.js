@@ -50,7 +50,6 @@ function showApp(name, animate = true) {
   if (sp.get('poll') || sp.get('form')) return showShared();
   const landing = document.querySelector('#landing');
   const app = document.querySelector('#app');
-  const mt = document.querySelector('#mailtest'); if (mt) mt.hidden = false;
   document.querySelector('#whoami').textContent = 'Hi, ' + name + (window.me?.email ? ' (' + window.me.email + ')' : '');
   const reveal = () => {
     landing.hidden = true;
@@ -705,3 +704,4 @@ $('#createGroup')?.addEventListener('submit', async (e) => {
   if (!r.ok) { $('#createGroupErr').textContent = d.error; return; }
   e.target.reset(); toast('Group created'); loadGroups();
 });
+
