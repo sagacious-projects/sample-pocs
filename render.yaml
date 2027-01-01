@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: collecting-polls
+    runtime: node
+    plan: free
+    rootDir: collecting-polls
+    buildCommand: ""
+    startCommand: node server.js
+    envVars:
+      - key: GOOGLE_CLIENT_ID
+        value: 699206873229-qsfo2i0s5r8l7b1v6b1b2c4k4d3g6j9o.apps.googleusercontent.com
+      - key: GMAIL_CLIENT_ID
+        sync: false
+      - key: GMAIL_CLIENT_SECRET
+        sync: false
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
