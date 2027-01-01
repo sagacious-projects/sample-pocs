@@ -470,7 +470,7 @@ $('#quickPollBtn').onclick = () => {
   $('#newFormBtn').onclick();
   $('#formFormTitle').textContent = 'Quick poll';
   const form = $('#createForm');
-  form.title.placeholder = 'Your question, e.g. Will 2027 be good?';
+  form.title.placeholder = 'Your question, e.g. Will India win the next cricket match?';
   form.showStats.checked = true;
   const qb = document.querySelector('.qbuilder');
   if (qb) {
