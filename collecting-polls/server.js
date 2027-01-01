@@ -48,6 +48,23 @@ let db = load();
 db.users ||= []; db.sessions ||= {}; db.forms ||= []; db.polls ||= []; db.groups ||= [];
 // Merge polls into forms: a poll is a form with one radio question.
 // Idempotent; runs on every load until polls is empty, then saved.
+function seedPublic() {
+  if (db.forms.some(f => f.isPublic)) return;
+  const mk = (id, title, options, days) => ({
+    id, title, description: 'Public poll by Admin — vote and see live results.',
+    questions: [{ text: title, type: 'radio', options }],
+    endsAt: new Date(Date.now() + days * 864e5).toISOString(),
+    voterMode: 'open', showStats: true, isPublic: true, perPage: 0,
+    ownerId: 'admin', ownerName: 'Admin', ownerEmail: 'sagacious.projects@gmail.com',
+    version: 1, history: [], responses: [], groupIds: [], invited: [],
+    createdAt: new Date().toISOString(),
+  });
+  db.forms.push(
+    mk('public-cricket', 'Which team will win the next big cricket match?', ['India', 'Australia', 'England', 'Other'], 30),
+    mk('public-election', 'Who will win the next US election?', ['Democrats', 'Republicans', 'Other'], 180),
+    mk('public-ai', 'Will AI replace most office jobs in 5 years?', ['Yes', 'No', 'Partly'], 60),
+  );
+}
 function migrate() {
   db.users ||= []; db.sessions ||= {}; db.forms ||= []; db.polls ||= []; db.groups ||= [];
   if (!db.polls.length) return false;
@@ -78,14 +95,14 @@ function migrate() {
   console.log('Migration: merged', n, 'poll(s) into forms');
   return true;
 }
-if (migrate()) save(db);
+migrate(); seedPublic(); save(db);
 async function initDb() {
   if (!DATABASE_URL) { console.log('Storage: local JSON file'); return; }
   await neonQuery('CREATE TABLE IF NOT EXISTS app_state (id int PRIMARY KEY, data jsonb NOT NULL)');
   const res = await neonQuery('SELECT data FROM app_state WHERE id = 1');
   const row = res.rows?.[0];
   if (row?.data) { db = row.data; }
-  if (migrate()) save(db);
+  migrate(); seedPublic(); save(db);
   console.log('Storage: Neon Postgres,', db.forms.length, 'forms,', db.groups.length, 'groups loaded');
 }
 // --- Mailer: email each response to the form creator via Gmail API ---
@@ -248,6 +265,13 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'session=; HttpOnly; Secure; Path=/; Max-Age=0' });
     return res.end(JSON.stringify({ ok: true }));
   }
+  if (url.pathname === '/api/feedback' && req.method === 'POST') {
+    const b = await readBody(req);
+    if (!b.email || !b.message) return send(res, 400, { error: 'Email and message required' });
+    const result = await sendMail('sagacious.projects@gmail.com',
+      'Collecting Forms feedback from ' + b.email, b.message + '\n\n— ' + b.email);
+    return send(res, result.sent ? 200 : 502, result);
+  }
   if (url.pathname === '/api/mailtest' && req.method === 'POST') {
     const u = sessionUser(req);
     if (!u) return send(res, 401, { error: 'Sign in first' });
@@ -328,7 +352,7 @@ const server = http.createServer(async (req, res) => {
         showStats: f.showStats !== false, restrictToInvited: !!f.restrictToInvited,
         groupIds: isOwner ? (f.groupIds || []) : undefined,
         invited: isOwner ? (f.invited || []) : undefined,
-    participated: !!(u && f.responses.some(r => (r.voterEmail && u.email && r.voterEmail.toLowerCase() === u.email.toLowerCase()))),
+    isPublic: !!f.isPublic, participated: !!(u && f.responses.some(r => (r.voterEmail && u.email && r.voterEmail.toLowerCase() === u.email.toLowerCase()))),
     myAnswers: u ? (f.responses.find(r => r.voterEmail && u.email && r.voterEmail.toLowerCase() === u.email.toLowerCase())?.answers ?? null) : null,
         // Radio tallies are public; free-text answers only for the owner.
         tallies: f.questions.map((q, qi) => (f.questions.length === 1 && q.type === 'radio' &&

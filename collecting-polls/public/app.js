@@ -145,8 +145,10 @@ const filledForms = JSON.parse(localStorage.filledForms || '{}');
 async function loadForms() {
   let forms = await (await fetch('/api/forms')).json();
   const sp = new URLSearchParams(location.search);
+  const publicView = new URLSearchParams(location.search).get('public');
   const sharedId = sp.get('form') || sp.get('poll'); // old poll links open as forms
   if (sharedId) forms = forms.filter(f => f.id === sharedId);
+  else if (publicView) forms = forms.filter(f => f.isPublic);
   else if (window.me) {
     forms = forms.filter(f => f.isOwner || f.participated);
     const q = ($('#filterGroup')?.value || '').trim().toLowerCase();
@@ -158,8 +160,8 @@ async function loadForms() {
   }
   forms.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
   const mineForms = forms.filter(f => f.isOwner), partForms = forms.filter(f => !f.isOwner);
-  $('#forms').innerHTML = sharedId
-    ? (forms.length ? '' : '<p class="ownnote">This form link is no longer available.</p>')
+  $('#forms').innerHTML = (sharedId || publicView)
+    ? (publicView ? '<h3 class="sectionhead">🌐 Public polls</h3><div id="partForms"></div>' : (forms.length ? '' : '<p class="ownnote">This form link is no longer available.</p>'))
     : `<h3 class="sectionhead">Created by me</h3><div id="myForms">${mineForms.length ? '' : '<p>No forms yet. Create your first one above.</p>'}</div>
        <h3 class="sectionhead" id="participatedForms">Participated</h3><div id="partForms">${partForms.length ? '' : '<p>Forms you fill will appear here.</p>'}</div>`;
   for (const f of forms) {
@@ -382,7 +384,7 @@ async function loadForms() {
       afterAnswer('form', f.title);
       loadForms();
     };
-    (sharedId ? $('#forms') : f.isOwner ? $('#myForms') : $('#partForms')).appendChild(div);
+    ((sharedId && !publicView) ? $('#forms') : (publicView || !f.isOwner) ? $('#partForms') : $('#myForms')).appendChild(div);
   }
 }
 // --- Two-month calendar date picker ---

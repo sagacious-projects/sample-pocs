@@ -178,3 +178,5 @@ button.ghost:hover{transform:none;box-shadow:none;text-decoration:underline}
 .radioresult{cursor:pointer}
 .radioresult input{width:auto;margin:0 6px 0 0;accent-color:#4f46e5}
 .small{color:#999;font-size:13px}
+
+.sitefoot{text-align:center;padding:28px;color:#999}.sitefoot a{color:#4f46e5;text-decoration:none}
