@@ -188,11 +188,5 @@ let timer;
     clearTimeout(timer); timer = setTimeout(loadDeals, 250);
   }));
 $('#logsBtn').onclick = loadLogs;
-$('#scanBtn').onclick = async () => {
-  toast('Scanning…');
-  const r = await fetch(BASE + '/api/scan', { method: 'POST' }).then(x => x.json());
-  toast(r.ok ? `Scan done: ${r.fetched} products` : 'Scan fetched nothing — see logs');
-  loadDeals(); loadLogs();
-};
 
 initAuth().then(() => { loadPortals(); loadDeals(); loadLogs(); });
