@@ -76,6 +76,19 @@
         <input name="neededBy" type="datetime-local"></label>
       <label>Your phone (private — shared only with donors who volunteer)
         <input name="contactPhone" required placeholder="Mobile number"></label>
+      <label>Hospital letter photo (required — private, admin verifies it)
+        <input id="letterFile" type="file" accept="image/*" required></label>
+      <div id="letterPreview" class="letterpreview" hidden>
+        <img id="letterImg" alt="Hospital letter preview">
+        <div class="meta" id="letterMeta"></div>
+        <div class="actions">
+          <button type="button" class="ghost smallbtn" id="letterReplace">Replace photo</button>
+          <button type="button" class="ghost smallbtn" id="letterRemove">Remove</button>
+        </div>
+      </div>
+      <p class="hint">Photo of the hospital's blood-requirement letter. It is
+        resized on your phone, seen only by you and the admin for approval,
+        and not shown to donors unless the admin chooses to share it.</p>
       <details><summary>Optional details</summary>
         <input name="patientName" placeholder="Patient name (optional)">
         <input name="city" placeholder="City" value="Hyderabad">
@@ -126,6 +139,8 @@
     <div id="adminOverview" class="meta"></div>
     <h2>Pending approval</h2>
     <div id="pendingList"></div>
+    <h2>All requests (hospital letter sharing)</h2>
+    <div id="adminRequestList"></div>
     <h2>Add hospital / blood bank</h2>
     <form id="hospitalForm" class="form">
       <input name="name" required placeholder="Name">
@@ -145,7 +160,7 @@
     <pre id="auditBox" class="logbox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Donor Connect · Sagacious Projects · v0.4</footer>
+<footer class="sitefoot">Donor Connect · Sagacious Projects · v0.5</footer>
 <div id="toast"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
   integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>

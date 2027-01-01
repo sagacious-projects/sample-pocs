@@ -211,9 +211,23 @@ function showSharePanel(r) {
     ${esc(r.pincode)}</p>
     ${r.status === 'pending_approval'
       ? '<p class="hint">⏳ Awaiting admin approval — donors can volunteer once approved. You can share the link already.</p>' : ''}
+    <p>${letterBadge(r)}</p>
+    <p class="hint">Your hospital letter photo stays private — only you and
+      the admin can see it.</p>
     ${shareButtons(r)}`;
   el.scrollIntoView({ behavior: 'smooth' });
 }
+// ---- Hospital letter ----
+const letterBadge = r => !r.hasHospitalLetter
+  ? '<span class="letterbadge none">No hospital letter (older request)</span>'
+  : r.hospitalLetterVerified
+    ? '<span class="letterbadge">✅ Hospital letter verified by admin</span>'
+    : '<span class="letterbadge pending">🏥 Hospital letter attached — awaiting admin verification</span>';
+const canViewLetter = r => r.hasHospitalLetter &&
+  (r.isMine || me?.role === 'admin' || r.shareLetter);
+const letterImg = r => canViewLetter(r)
+  ? `<img class="letterimg" alt="Hospital letter" src="${BASE}/api/requests/${r.id}/letter">` : '';
+
 document.addEventListener('click', async e => {
   const copy = e.target.closest('[data-copy]');
   if (!copy) return;
@@ -297,6 +311,7 @@ function renderSharedRequest() {
       still needed ${f.unitsRemaining} · compatible donors:
       ${COMPATIBLE[r.bloodGroup].join(', ')} ·
       <a href="${esc(r.mapsUrl)}" target="_blank" rel="noopener">Map ↗</a></div>
+    <p>${letterBadge(r)}</p>${letterImg(r)}
     ${action}
     <h3>Share this request</h3>${shareButtons(r)}
   </article>`;
@@ -362,6 +377,8 @@ function requestCard(r, adminView) {
         · <span class="badge ${esc(r.status)}">${esc(r.status.replace('_', ' '))}</span>
         ${r.pincodeScore ? '· match ' + r.pincodeScore : ''}</div></div></div>
     ${r.patientName ? `<div>Patient: ${esc(r.patientName)}</div>` : ''}
+    <p>${letterBadge(r)}${r.hasHospitalLetter && r.shareLetter ? ' <span class="meta">(letter shared publicly by admin)</span>' : ''}</p>
+    ${letterImg(r)}
     ${r.notes ? `<div class="meta">${esc(r.notes)}</div>` : ''}
     <div class="bar"><span style="width:${pct}%"></span></div>
     <div class="meta">Fulfilled ${f.unitsFulfilled}/${f.unitsNeeded}
@@ -384,6 +401,8 @@ function requestCard(r, adminView) {
       ${adminView && r.status === 'pending_approval'
         ? `<button class="smallbtn" data-admin="approve" data-id="${r.id}">Approve</button>
            <button class="smallbtn ghost" data-admin="reject" data-id="${r.id}">Reject</button>` : ''}
+      ${adminView && r.hasHospitalLetter
+        ? `<button class="smallbtn ghost" data-share-letter="${r.id}" data-value="${r.shareLetter ? '0' : '1'}">${r.shareLetter ? 'Stop sharing letter' : 'Share letter publicly'}</button>` : ''}
     </div></article>`;
 }
 async function loadRequests() {
@@ -400,17 +419,59 @@ async function loadRequests() {
   } catch (e) { toast(e.message); }
 }
 $('#reqSearch').onclick = () => { if (!needLogin()) loadRequests(); };
+
+// Hospital letter photo: resize/compress on-device to JPEG ~1200px so the
+// stored data URL stays small (server cap 2 MB decoded).
+let letterDataUrl = null;
+function clearLetter() {
+  letterDataUrl = null;
+  $('#letterFile').value = '';
+  $('#letterPreview').hidden = true;
+  $('#letterImg').removeAttribute('src');
+}
+$('#letterRemove').onclick = clearLetter;
+$('#letterReplace').onclick = () => $('#letterFile').click();
+$('#letterFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) { toast('Please choose an image of the hospital letter'); clearLetter(); return; }
+  try {
+    const bmp = await createImageBitmap(file);
+    let maxDim = 1200, quality = 0.82, dataUrl = '';
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      dataUrl = canvas.toDataURL('image/jpeg', quality);
+      if (dataUrl.length <= 2 * 1024 * 1024 * 1.37) break; // ~2 MB decoded
+      quality = Math.max(0.45, quality - 0.12); maxDim = Math.round(maxDim * 0.8);
+    }
+    if (dataUrl.length > 2 * 1024 * 1024 * 1.37) {
+      toast('Photo is too large even after resizing — try a closer crop');
+      clearLetter(); return;
+    }
+    letterDataUrl = dataUrl;
+    $('#letterImg').src = dataUrl;
+    $('#letterMeta').textContent =
+      `${file.name} · resized to ${Math.round(dataUrl.length * 0.75 / 1024)} KB · private`;
+    $('#letterPreview').hidden = false;
+  } catch { toast('Could not read that image — try another photo'); clearLetter(); }
+});
 $('#requestForm').onsubmit = async e => {
   e.preventDefault();
   if (needLogin()) return;
+  if (!letterDataUrl) { toast('Hospital letter photo is required'); $('#letterFile').focus(); return; }
   const b = Object.fromEntries(new FormData(e.target));
   b.unitsNeeded = Number(b.unitsNeeded);
+  b.hospitalLetterPhoto = letterDataUrl;
   try {
     const d = await api('/api/requests', { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
     toast('Request created — share the link');
     showSharePanel(d.request);
-    e.target.reset(); setRequestDefaults();
+    e.target.reset(); clearLetter(); setRequestDefaults();
     $('#reqMine').checked = true; loadRequests();
   } catch (err) { toast(err.message); }
 };
@@ -420,6 +481,7 @@ document.addEventListener('click', async e => {
   const contrib = e.target.closest('[data-contrib]');
   const stage = e.target.closest('[data-stage]');
   const admin = e.target.closest('[data-admin]');
+  const shareLetterBtn = e.target.closest('[data-share-letter]');
   try {
     if (respond) {
       const units = prompt('Units you can donate (1-5)', '1');
@@ -442,6 +504,14 @@ document.addEventListener('click', async e => {
       await api(`/api/responses/${stage.dataset.resp}`, { method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stage: stage.dataset.stage }) });
+    } else if (shareLetterBtn) {
+      await api(`/api/admin/requests/${shareLetterBtn.dataset.shareLetter}`, { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shareLetter: shareLetterBtn.dataset.value === '1' }) });
+      toast(shareLetterBtn.dataset.value === '1'
+        ? 'Hospital letter now visible on the share page'
+        : 'Hospital letter is private again');
+      loadAdmin();
     } else if (admin) {
       await api(`/api/admin/requests/${admin.dataset.id}`, { method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -516,6 +586,10 @@ async function loadAdmin() {
     $('#pendingList').innerHTML = d.requests.length
       ? d.requests.map(r => requestCard(r, true)).join('')
       : '<p class="empty">Nothing pending.</p>';
+    const all = await api('/api/admin/requests');
+    $('#adminRequestList').innerHTML = all.requests.length
+      ? all.requests.map(r => requestCard(r, true)).join('')
+      : '<p class="empty">No requests yet.</p>';
     const a = await api('/api/admin/audit?limit=60');
     $('#auditBox').textContent = a.audit.map(x =>
       `${x.t} ${x.actor} ${x.action} ${x.detail}`).join('\n') || 'No audit entries.';

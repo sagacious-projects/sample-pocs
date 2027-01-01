@@ -6,7 +6,7 @@ donors**, contacts stay private until a donor volunteers, and fulfilment
 is tracked unit by unit (donor pledges + blood-bank contributions).
 
 - Live (after deploy): https://sagacious-projects.onrender.com/donor-connect/
-- Footer version: v0.3 (increment every deploy)
+- Footer version: v0.5 (increment every deploy)
 - Testing/draft notice stays in the UI until the owner says otherwise.
   In a real emergency, call the hospital / blood bank directly.
 
@@ -20,8 +20,20 @@ is tracked unit by unit (donor pledges + blood-bank contributions).
 - **Requests (easy + shareable)**: one-screen minimal form — blood
   group, units (default 1), hospital (datalist of known hospitals,
   pincode auto-filled), pincode, needed-by (default +24h), contact
-  phone (private); patient name/city (default Hyderabad)/notes under
-  "Optional details". On creation a share panel shows a **WhatsApp
+  phone (private), and a **required hospital letter photo**; patient
+  name/city (default Hyderabad)/notes under "Optional details". The
+  letter photo is resized/compressed on-device to JPEG ~1200px with
+  preview + replace/remove before submit; the server re-validates
+  presence, image type (JPEG/PNG/WebP magic bytes) and decoded size
+  (≤ 2 MB) and rejects requests without it. The letter is **private**:
+  visible only to the creator and admin (admin approval UI shows it),
+  never in list/share payloads, and served only via
+  `GET /requests/:id/letter`. After approval the share page shows a
+  "✅ Hospital letter verified by admin" badge instead of the image,
+  unless admin toggles `shareLetter` on (then the image is visible on
+  the share page; toggle off makes it private again). Requests created
+  before this rule are grandfathered and marked "No hospital letter
+  (older request)". On creation a share panel shows a **WhatsApp
   share button** (`wa.me` prefilled "Urgent: <group> blood needed —
   <units> unit(s) at <hospital>, <pincode>. Can you donate? <link>"),
   Copy link, and the public link `/donor-connect/?request=<id>`
@@ -39,7 +51,9 @@ is tracked unit by unit (donor pledges + blood-bank contributions).
   then `fulfilled` (auto when donated + blood-bank units ≥ needed) or
   `cancelled`. Only approved (`open`/`fulfilled`) requests are visible
   to other users; requester and admin see all of theirs.
-- **Privacy**: donor phone is never in API responses to others — only
+- **Privacy**: hospital letter photos may contain patient details, so
+  they are creator/admin-only by default (see above). Donor phone is
+  never in API responses to others — only
   to the donor, admin, or a requester the donor has volunteered for.
   Request contact phone likewise only to requester, admin, or a donor
   who has responded to that request. Audit log never contains phones.
@@ -92,7 +106,8 @@ today; mobile apps will later send the Google ID token to
 | PUT | `/donors/me` | user | create/update own donor profile |
 | DELETE | `/donors/me` | user | remove donor profile |
 | GET | `/requests?pincode=&bloodGroup=&mine=1&status=` | user | approved + own requests |
-| POST | `/requests` | user | create request (pending approval) |
+| POST | `/requests` | user | create request (pending approval); `hospitalLetterPhoto` data URL required |
+| GET | `/requests/:id/letter` | creator/admin (public if `shareLetter` + approved) | hospital letter image |
 | GET | `/requests/:id` | public/user | share-link view: approved public (private fields stripped); pending creator/admin only; includes `sharePath`/`shareText` |
 | POST | `/requests/:id/respond` `{unitsPledged}` | donor | volunteer for a request |
 | POST | `/requests/:id/contributions` `{units,sourceName}` | requester/admin | blood-bank units |
@@ -103,7 +118,7 @@ today; mobile apps will later send the Google ID token to
 | POST | `/hospitals/import` `{csv}` | admin | CSV import |
 | GET | `/admin/overview` | admin | counts |
 | GET | `/admin/requests?status=` | admin | all requests |
-| PUT | `/admin/requests/:id` `{action}` | admin | approve/reject/fulfil/cancel/reopen |
+| PUT | `/admin/requests/:id` `{action?,shareLetter?}` | admin | approve/reject/fulfil/cancel/reopen; toggle public letter sharing |
 | GET | `/admin/donors` | admin | all donors |
 | GET | `/admin/audit?limit=` | admin | audit log |
 
@@ -115,6 +130,14 @@ Postgres free table **`app_state_donorconnect`** (env
 gateway `DATABASE_URL`; local `data/donorconnect.json` (gitignored) for
 dev. Logical tables use the **`dc_` prefix**: `dc_users`, `dc_donors`,
 `dc_requests`, `dc_responses`, `dc_hospitals`, `dc_audit`.
+
+Hospital letter photos are currently stored as base64 data URLs inside
+the JSONB state. That is a size concern: each letter adds up to ~2 MB
+(typically a few hundred KB after client resize) to the single state
+row, which is rewritten on every save and counts against Neon free
+storage. Migration path: move letters to object storage (or a
+`dc_request_letters` bytea table) with only a key/URL in
+`dc_requests`, keeping the same `GET /requests/:id/letter` access rules.
 
 A separate Postgres schema / real tables is not possible inside the
 JSONB-state pattern. Migration path when this graduates (e.g. for the
@@ -140,5 +163,6 @@ Free only: Render free + Neon free, no billing, no payment method.
 - Notifications (email/WhatsApp) to compatible nearby donors on approval.
 - Donor eligibility reminders (90-day gap), verified donor badge.
 - Real `dc_*` tables + bearer-token auth for iOS/Android.
+- Move hospital letter photos from JSONB data URLs to object storage.
 - Import official hospital/blood-bank datasets per city/state.
 - Component requests (platelets/plasma), rare-group alerts.

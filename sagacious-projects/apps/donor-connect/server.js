@@ -23,6 +23,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const ADMIN_EMAIL = 'nithin.krishna.t@gmail.com';
 const AUDIT_MAX = 500;
+const LETTER_MAX_BYTES = 2 * 1024 * 1024; // decoded hospital-letter photo cap
 
 const BLOOD_GROUPS = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'];
 // Recipient group -> donor groups that can give to them (RBC compatibility).
@@ -108,7 +109,7 @@ function ensureShape() {
   db.users ||= [];      // dc_users [{id,sub,name,email,role,createdAt}]
   db.sessions ||= {};   // token -> userId
   db.donors ||= [];     // dc_donors [{id,userId,name,bloodGroup,pincode,city,phone,lastDonationDate,available,consent,createdAt,updatedAt}]
-  db.requests ||= [];   // dc_requests [{id,requesterId,patientName,bloodGroup,unitsNeeded,hospitalName,pincode,city,neededBy,contactPhone,notes,status,contributions[],createdAt,updatedAt}]
+  db.requests ||= [];   // dc_requests [{id,requesterId,patientName,bloodGroup,unitsNeeded,hospitalName,pincode,city,neededBy,contactPhone,notes,hospitalLetter:{dataUrl,mimeType,sizeBytes,uploadedAt}|null,shareLetter,status,contributions[],createdAt,updatedAt}]
   db.responses ||= [];  // dc_responses [{id,requestId,donorId,userId,unitsPledged,unitsDonated,stage,createdAt,updatedAt}]
   db.hospitals ||= [];  // dc_hospitals [{id,name,type,pincode,city,phone,createdAt}]
   db.audit ||= [];      // dc_audit [{t,actor,action,detail}] — never phones
@@ -118,6 +119,11 @@ function ensureShape() {
       lat, lng, locationApprox: true,
       seeded: true, createdAt: new Date().toISOString(),
     }));
+  // Grandfather requests created before hospital letters were required.
+  for (const r of db.requests) {
+    if (r.hospitalLetter === undefined) r.hospitalLetter = null;
+    if (r.shareLetter === undefined) r.shareLetter = false;
+  }
   // Backfill coordinates for entries stored before lat/lng existed.
   const seedCoords = Object.fromEntries(SEED_HOSPITALS.map(
     ([name, , , , lat, lng]) => [name.toLowerCase(), { lat, lng }]));
@@ -200,6 +206,34 @@ async function verifyGoogleToken(credential) {
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 function validPincode(p) { return /^[1-9][0-9]{5}$/.test(String(p || '')); }
 function validPhone(p) { return /^[+\d][\d\s-]{7,14}$/.test(String(p || '').trim()); }
+// Hospital letter photo: required on new requests. Accepts a data URL
+// string (hospitalLetterPhoto) or {dataUrl} (hospitalLetter). The client
+// resizes/compresses to JPEG ~1200px; server re-validates type, magic
+// bytes and decoded size so a renamed non-image cannot slip through.
+function parseHospitalLetter(b) {
+  const raw = typeof b.hospitalLetterPhoto === 'string' ? b.hospitalLetterPhoto
+    : (b.hospitalLetter && typeof b.hospitalLetter.dataUrl === 'string'
+      ? b.hospitalLetter.dataUrl : '');
+  if (!raw) return { error: 'Hospital letter photo is required' };
+  const m = raw.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!m) return { error: 'Hospital letter must be a JPEG, PNG or WebP image' };
+  let buf;
+  try { buf = Buffer.from(m[2], 'base64'); } catch { buf = null; }
+  if (!buf || !buf.length)
+    return { error: 'Hospital letter photo could not be read' };
+  if (buf.length > LETTER_MAX_BYTES)
+    return { error: 'Hospital letter photo must be 2 MB or smaller' };
+  const magicOk =
+    (m[1] === 'jpeg' && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) ||
+    (m[1] === 'png' && buf.subarray(0, 8).equals(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+    (m[1] === 'webp' && buf.subarray(0, 4).toString() === 'RIFF' &&
+      buf.subarray(8, 12).toString() === 'WEBP');
+  if (!magicOk) return { error: 'Hospital letter file is not a valid image' };
+  return { letter: { dataUrl: `data:image/${m[1]};base64,${buf.toString('base64')}`,
+    mimeType: `image/${m[1]}`, sizeBytes: buf.length,
+    uploadedAt: new Date().toISOString() } };
+}
 function pincodeScore(a, b) {
   a = String(a || ''); b = String(b || '');
   if (!a || !b) return 0;
@@ -277,6 +311,16 @@ function publicRequest(req, viewer) {
     contactPhone: showContact ? req.contactPhone : null,
     contactHidden: !showContact,
     compatibleDonorGroups: COMPATIBLE_DONORS[req.bloodGroup],
+    // Letter photo itself is only served by GET /requests/:id/letter to
+    // creator/admin (or anyone if admin set shareLetter on an approved
+    // request); list/share payloads carry metadata + verified badge only.
+    hasHospitalLetter: !!(req.hospitalLetter && req.hospitalLetter.dataUrl),
+    shareLetter: !!req.shareLetter,
+    hospitalLetterVerified: !!(req.hospitalLetter && req.hospitalLetter.dataUrl) &&
+      ['open', 'fulfilled'].includes(req.status),
+    hospitalLetterStatus: !(req.hospitalLetter && req.hospitalLetter.dataUrl)
+      ? 'none'
+      : (['open', 'fulfilled'].includes(req.status) ? 'verified' : 'pending_verification'),
     fulfilment: fulfilment(req),
     contributions: req.contributions || [],
     responses: db.responses.filter(r => r.requestId === req.id)
@@ -553,7 +597,8 @@ async function handle(req, res, basePath = '') {
       }
       if (parts[1] === 'requests' && req.method === 'POST' && !parts[2]) {
         if (needLogin(res, user)) return;
-        const b = await readBody(req);
+        // Letter photo is base64 in JSON: allow ~2 MB decoded + fields.
+        const b = await readBody(req, 4 * 1024 * 1024);
         const bloodGroup = str(b.bloodGroup, 3).toUpperCase();
         const unitsNeeded = b.unitsNeeded === undefined || b.unitsNeeded === '' ? 1 : Math.floor(Number(b.unitsNeeded));
         const pincode = str(b.pincode, 6);
@@ -567,6 +612,8 @@ async function handle(req, res, basePath = '') {
           return send(res, 400, { error: 'Valid 6-digit pincode required' });
         if (!validPhone(b.contactPhone))
           return send(res, 400, { error: 'Valid contact phone required (kept private)' });
+        const { letter, error: letterError } = parseHospitalLetter(b);
+        if (letterError) return send(res, 400, { error: letterError });
         const now = new Date().toISOString();
         const r = { id: crypto.randomUUID(), requesterId: user.id,
           patientName: str(b.patientName, 100) || null, bloodGroup,
@@ -574,10 +621,11 @@ async function handle(req, res, basePath = '') {
           city: str(b.city, 80) || 'Hyderabad',
           neededBy: str(b.neededBy, 30) || new Date(Date.now() + 24 * 3600e3).toISOString().slice(0, 16),
           contactPhone: str(b.contactPhone, 20), notes: str(b.notes, 500),
+          hospitalLetter: letter, shareLetter: false,
           status: 'pending_approval', contributions: [],
           createdAt: now, updatedAt: now };
         db.requests.push(r);
-        audit(user, 'request.create', `${r.id} ${bloodGroup} x${unitsNeeded} ${pincode}`);
+        audit(user, 'request.create', `${r.id} ${bloodGroup} x${unitsNeeded} ${pincode} letter=${letter.mimeType}/${letter.sizeBytes}B`);
         save();
         return send(res, 201, { request: shareRequest(r, user, basePath) });
       }
@@ -591,6 +639,20 @@ async function handle(req, res, basePath = '') {
         // Share-link landing: approved requests viewable without login.
         if (req.method === 'GET' && !parts[3])
           return send(res, 200, { request: shareRequest(r, user, basePath) });
+        // Hospital letter photo: creator/admin always; anyone else only
+        // when admin enabled shareLetter on an approved request.
+        if (req.method === 'GET' && parts[3] === 'letter') {
+          if (!r.hospitalLetter || !r.hospitalLetter.dataUrl)
+            return send(res, 404, { error: 'No hospital letter on this request' });
+          const canSeeLetter = (user && (isAdmin(user) || r.requesterId === user.id)) ||
+            (r.shareLetter && approvedPublic);
+          if (!canSeeLetter)
+            return send(res, 403, { error: 'Hospital letter is private' });
+          const buf = Buffer.from(r.hospitalLetter.dataUrl.split(',')[1] || '', 'base64');
+          res.writeHead(200, { 'Content-Type': r.hospitalLetter.mimeType || 'image/jpeg',
+            'Content-Length': buf.length, ...SEC_HEADERS });
+          return res.end(buf);
+        }
         if (needLogin(res, user)) return;
 
         if (req.method === 'POST' && parts[3] === 'cancel') {
@@ -770,12 +832,22 @@ async function handle(req, res, basePath = '') {
           if (!r) return send(res, 404, { error: 'Request not found' });
           const b = await readBody(req);
           const action = str(b.action, 20);
+          if (typeof b.shareLetter === 'boolean') {
+            if (b.shareLetter && !(r.hospitalLetter && r.hospitalLetter.dataUrl))
+              return send(res, 400, { error: 'This request has no hospital letter to share' });
+            r.shareLetter = b.shareLetter;
+            audit(user, 'admin.request.shareLetter', `${r.id} shareLetter=${b.shareLetter}`);
+          }
           const next = { approve: 'open', reject: 'rejected',
             fulfil: 'fulfilled', cancel: 'cancelled', reopen: 'open' }[action];
-          if (!next) return send(res, 400,
+          if (!next && typeof b.shareLetter !== 'boolean') return send(res, 400,
             { error: 'Action must be approve, reject, fulfil, cancel or reopen' });
-          r.status = next; r.updatedAt = new Date().toISOString();
-          audit(user, 'admin.request.' + action, r.id); save();
+          if (next) {
+            r.status = next;
+            audit(user, 'admin.request.' + action, r.id);
+          }
+          r.updatedAt = new Date().toISOString();
+          save();
           return send(res, 200, { request: publicRequest(r, user) });
         }
         if (parts[2] === 'donors' && req.method === 'GET')
