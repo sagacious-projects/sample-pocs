@@ -74,13 +74,15 @@ async function verifyGoogleToken(credential) {
 }
 
 const isOpen = (p) => Date.now() < new Date(p.endsAt).getTime();
-function publicPoll(p) {
+function publicPoll(p, req) {
+  const u = req ? sessionUser(req) : null;
   const counts = p.options.map((_, i) => p.votes.filter(v => v.option === i).length);
   return {
     id: p.id, title: p.title, description: p.description,
     options: p.options, targetGroup: p.targetGroup, tags: p.tags,
     createdAt: p.createdAt, endsAt: p.endsAt, open: isOpen(p),
     totalVotes: p.votes.length, counts, ownerName: p.ownerName || null,
+    voterMode: p.voterMode || 'open', isOwner: !!(u && p.ownerId === u.id),
   };
 }
 
@@ -106,7 +108,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/config') return send(res, 200, { googleClientId: GOOGLE_CLIENT_ID || null });
   if (url.pathname === '/api/me') {
     const u = sessionUser(req);
-    return send(res, 200, u ? { name: u.name } : null);
+    return send(res, 200, u ? { name: u.name, email: u.email } : null);
   }
   if (url.pathname === '/api/auth/google' && req.method === 'POST') {
     const b = await readBody(req);
@@ -118,7 +120,7 @@ const server = http.createServer(async (req, res) => {
     const token = crypto.randomBytes(24).toString('hex');
     db.sessions[token] = user.id; save(db);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${30*86400}` });
-    return res.end(JSON.stringify({ name: user.name }));
+    return res.end(JSON.stringify({ name: user.name, email: user.email }));
   }
   if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
     const m = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
@@ -129,7 +131,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (parts[0] === 'api' && parts[1] === 'polls') {
     if (req.method === 'GET' && parts.length === 2) {
-      let polls = db.polls.map(publicPoll);
+      let polls = db.polls.map(p => publicPoll(p, req));
       const group = url.searchParams.get('group');
       const status = url.searchParams.get('status'); // open | closed
       if (group) polls = polls.filter(p => p.targetGroup.toLowerCase().includes(group.toLowerCase()));
@@ -171,15 +173,16 @@ const server = http.createServer(async (req, res) => {
         createdAt: new Date().toISOString(),
         endsAt: endsAt.toISOString(),
         votes: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
+        voterMode: b.voterMode === 'google' ? 'google' : 'open',
       };
       db.polls.push(poll); save(db);
-      return send(res, 201, publicPoll(poll));
+      return send(res, 201, publicPoll(poll, req));
     }
 
     const poll = db.polls.find(p => p.id === parts[2]);
     if (!poll) return send(res, 404, { error: 'Poll not found' });
 
-    if (req.method === 'GET' && parts.length === 3) return send(res, 200, publicPoll(poll));
+    if (req.method === 'GET' && parts.length === 3) return send(res, 200, publicPoll(poll, req));
 
     if (req.method === 'POST' && parts[3] === 'vote') {
       if (!isOpen(poll)) return send(res, 400, { error: 'This poll has closed' });
@@ -188,18 +191,37 @@ const server = http.createServer(async (req, res) => {
       if (!(option >= 0 && option < poll.options.length)) return send(res, 400, { error: 'Invalid option' });
       const voterId = String(b.voterId || '').slice(0, 64);
       if (!voterId) return send(res, 400, { error: 'voterId required' });
-      if (poll.votes.some(v => v.voterId === voterId)) return send(res, 409, { error: 'You already voted on this poll' });
+      const user = sessionUser(req);
+      // Creator can never vote on their own poll.
+      if (user && poll.ownerId === user.id)
+        return send(res, 403, { error: 'You created this poll — share its link instead of voting.' });
+      // Voter identity per creator's setting.
+      let voterName = null, voterEmail = null, verified = false;
+      if (poll.voterMode === 'google') {
+        if (!user) return send(res, 401, { error: 'This poll requires Google sign-in to vote.' });
+        voterName = user.name; voterEmail = user.email; verified = true;
+      } else if (user) {
+        voterName = user.name; voterEmail = user.email; verified = true;
+      } else if (b.voterEmail) {
+        voterEmail = String(b.voterEmail).trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(voterEmail))
+          return send(res, 400, { error: 'Please enter a valid email, or vote anonymously.' });
+      }
+      if (poll.votes.some(v => v.voterId === voterId ||
+          (voterEmail && v.voterEmail === voterEmail)))
+        return send(res, 409, { error: 'You already voted on this poll' });
       poll.votes.push({
-        option, voterId,
+        option, voterId, voterName, voterEmail, verified,
         segment: { ageGroup: b.ageGroup || null, location: b.location || null },
         at: new Date().toISOString(),
       });
       save(db);
-      const pub = publicPoll(poll);
+      const pub = publicPoll(poll, req);
       // Email the response to the poll creator immediately — no database needed.
       sendMail(poll.ownerEmail,
         `New response: ${poll.title}`,
         `Someone just responded to your poll "${poll.title}" (target group: ${poll.targetGroup}).\n\n` +
+        `Voter: ${voterName || 'Anonymous'}${voterEmail ? ' <' + voterEmail + '>' : ''}${verified ? ' (Google verified)' : voterEmail ? ' (email entered manually)' : ''}\n` +
         `Their answer: ${poll.options[option]}\n\nCurrent results (${pub.totalVotes} votes):\n` +
         poll.options.map((o, i) => `- ${o}: ${pub.counts[i]} (${pub.totalVotes ? Math.round(pub.counts[i]/pub.totalVotes*100) : 0}%)`).join('\n') +
         `\n\nPoll ends: ${new Date(poll.endsAt).toLocaleString()}\n\n— Collecting Polls (sample POC, testing/draft)`)
@@ -209,12 +231,14 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && parts[3] === 'export.csv') {
       const rows = [['option', 'votes', 'percent']];
+      const voterRows = [['voter_name','voter_email','verified','answer','at'],
+        ...poll.votes.map(v => [v.voterName||'Anonymous', v.voterEmail||'', v.verified?'google':'', poll.options[v.option], v.at])];
       const pub = publicPoll(poll);
       poll.options.forEach((o, i) => rows.push([
         `"${o.replace(/"/g, '""')}"`, pub.counts[i],
         pub.totalVotes ? Math.round(pub.counts[i] / pub.totalVotes * 100) : 0,
       ]));
-      return send(res, 200, rows.map(r => r.join(',')).join('\n'), 'text/csv');
+      return send(res, 200, [...rows, [], ...voterRows].map(r => r.join(',')).join('\n'), 'text/csv');
     }
   }
 

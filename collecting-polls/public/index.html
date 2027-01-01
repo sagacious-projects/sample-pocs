@@ -8,13 +8,12 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-<div class="testing-banner" role="alert">🔴 SAMPLE / TESTING APPLICATION — for testing by a few friends only. Data may reset at any time; do not enter sensitive information.</div>
 
 <!-- Landing / welcome view (shown when signed out) -->
 <section id="landing" class="view">
   <div class="hero">
     <div class="hero-copy">
-      <p class="eyebrow">Sample POC · Testing / draft application</p>
+      <p class="eyebrow">Collecting Polls</p>
       <h1>Ask the right people.<br><span class="accent">Collect real answers.</span></h1>
       <p class="sub">Create a poll for your target group, set it live for 1–10 days
       or a custom time, share it, and watch responses come in.</p>
@@ -28,7 +27,6 @@
         <div class="demo-bar"><span style="width:62%"></span><em>Fast charger · 62%</em></div>
         <div class="demo-bar"><span style="width:38%"></span><em>Slow charger · 38%</em></div>
       </div>
-      <p class="draft">⚠️ Testing / draft application — sample POC only. Data is stored in a local JSON file with no database or persistent storage, and may reset at any time.</p>
     </div>
     <aside class="signin-card">
       <h2>Welcome 👋</h2>
@@ -46,10 +44,9 @@
 <!-- App view (shown when signed in) -->
 <section id="app" class="view" hidden>
 <header>
-  <div class="headrow"><h1>📊 Collecting Polls</h1>
+  <div class="headrow"><h1>Collecting Polls</h1>
     <div><span id="whoami"></span> <button id="logout" class="ghost light">Log out</button></div>
   </div>
-  <p class="draft">⚠️ Testing / draft application — sample POC only. JSON-file storage, no database; data may reset.</p>
 </header>
 <main>
   <section class="card">
@@ -64,6 +61,12 @@
       <button type="button" id="addOpt" class="ghost">+ Add option</button>
       <label>Target group <input name="targetGroup" placeholder="e.g. Hyderabad EV owners, Students, Everyone"></label>
       <label>Tags (comma separated) <input name="tags" placeholder="ev, community"></label>
+      <label>Who can vote?
+        <select name="voterMode">
+          <option value="open">Anyone — anonymous, or enter email manually / sign in with Google</option>
+          <option value="google">Google-verified users only — sign-in mandatory</option>
+        </select>
+      </label>
       <label>Duration
         <select name="duration" id="duration">
           <option value="1">1 day</option><option value="3">3 days</option>

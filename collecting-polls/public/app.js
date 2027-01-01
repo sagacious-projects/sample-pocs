@@ -20,7 +20,7 @@ $('#create').onsubmit = async (e) => {
     title: f.get('title'), description: f.get('description'),
     options: [...document.querySelectorAll('.opt')].map(i => i.value),
     targetGroup: f.get('targetGroup') || 'Everyone',
-    tags: (f.get('tags') || '').split(','),
+    tags: (f.get('tags') || '').split(','), voterMode: f.get('voterMode'),
   };
   const d = f.get('duration');
   if (d === 'customHours') body.customHours = Number(f.get('customHours'));
@@ -32,10 +32,10 @@ $('#create').onsubmit = async (e) => {
   if (!r.ok) { $('#createErr').textContent = data.error; return; }
   e.target.reset(); toast('🎉 Poll posted! Share it with your group.'); load(); };
 
-async function vote(id, option) {
+async function vote(id, option, emailEl) {
   const r = await fetch(`/api/polls/${id}/vote`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ option, voterId }),
+    body: JSON.stringify({ option, voterId, voterEmail: emailEl?.value?.trim() || null }),
   });
   const data = await r.json();
   if (!r.ok) { alert(data.error); return; }
@@ -56,7 +56,9 @@ async function load() {
   if ($('#filterGroup').value) q.set('group', $('#filterGroup').value);
   const st = $('#filterStatus').value;
   if (st === 'mine') q.set('mine', '1'); else if (st) q.set('status', st);
-  const polls = await (await fetch('/api/polls?' + q)).json();
+  let polls = await (await fetch('/api/polls?' + q)).json();
+  const sharedId = new URLSearchParams(location.search).get('poll');
+  if (sharedId) polls = polls.filter(p => p.id === sharedId);
   $('#polls').innerHTML = polls.length ? '' : '<p>No polls yet — create the first one above.</p>';
   for (const p of polls) {
     const div = document.createElement('div');
@@ -66,11 +68,28 @@ async function load() {
       <h3></h3>
       <div class="meta"><span class="badge ${p.open ? '' : 'closed'}">${p.open ? timeLeft(p.endsAt) : 'Closed'}</span>
       🎯 <b class="grp"></b> · by ${p.ownerName || 'unknown'} · ${p.totalVotes} votes · ends ${new Date(p.endsAt).toLocaleString()}</div>
-      <p class="desc"></p><div class="opts"></div>
+      <p class="desc"></p>
+      <div class="sharerow"><input readonly value="${location.origin}/?poll=${p.id}">
+      <button type="button" class="ghost copyLink">Copy share link</button></div>
+      <div class="identity"></div><div class="opts"></div>
       <a href="/api/polls/${p.id}/export.csv">Export CSV</a>`;
     div.querySelector('h3').textContent = p.title;
     div.querySelector('.grp').textContent = p.targetGroup;
     div.querySelector('.desc').textContent = p.description;
+    div.querySelector('.copyLink').onclick = async (e) => {
+      await navigator.clipboard.writeText(location.origin + '/?poll=' + p.id);
+      toast('🔗 Share link copied');
+    };
+    const identity = div.querySelector('.identity');
+    let emailEl = null;
+    if (p.isOwner) {
+      identity.innerHTML = '<p class="ownnote">👑 Your poll — share the link above. Creators cannot vote on their own poll.</p>';
+    } else if (p.voterMode === 'google' && !window.me) {
+      identity.innerHTML = '<p class="ownnote">🔐 Google sign-in is required to vote on this poll. <button type="button" class="ghost" onclick="location.href=\'/\'">Sign in</button></p>';
+    } else if (!window.me) {
+      identity.innerHTML = '<label class="emaillabel">Your email (optional — or vote anonymously) <input type="email" placeholder="you@example.com"></label>';
+      emailEl = identity.querySelector('input');
+    }
     const opts = div.querySelector('.opts');
     p.options.forEach((o, i) => {
       const pct = p.totalVotes ? Math.round(p.counts[i] / p.totalVotes * 100) : 0;
@@ -80,8 +99,8 @@ async function load() {
         ? `<div class="bar" style="width:${pct}%"></div><span><span></span><span>${pct}% (${p.counts[i]})</span></span>`
         : `<span><span></span><span>Vote</span></span>`;
       btn.querySelector('span span').textContent = o + (voted[p.id] === i ? ' ✓' : '');
-      btn.disabled = showResults;
-      btn.onclick = () => vote(p.id, i);
+      btn.disabled = showResults || p.isOwner || (p.voterMode === 'google' && !window.me);
+      btn.onclick = () => vote(p.id, i, emailEl);
       opts.appendChild(btn);
     });
     $('#polls').appendChild(div);
@@ -93,7 +112,19 @@ $('#filterStatus').onchange = load;
 // --- Google sign-in gate ---
 async function initAuth() {
   const me = await (await fetch('/api/me')).json();
+  window.me = me;
   if (me) return showApp(me.name, false);
+  if (new URLSearchParams(location.search).get('poll')) {
+    // Shared poll link: show the poll directly; voting identity is handled per-poll.
+    document.querySelector('#landing').hidden = true;
+    document.querySelector('#app').hidden = false;
+    document.querySelector('#whoami').innerHTML = '<a href="/" style="color:#c7d2fe">Sign in</a>';
+    document.querySelector('#logout').hidden = true;
+    document.querySelector('#create').closest('.card').hidden = true;
+    document.querySelector('.filters').hidden = true;
+    load();
+    return;
+  }
   const { googleClientId } = await (await fetch('/api/config')).json();
   if (!googleClientId) {
     document.querySelector('#authErr').textContent =
@@ -116,7 +147,7 @@ async function onGoogle(resp) {
   const data = await r.json();
   if (!r.ok) { document.querySelector('#signinStatus').textContent=''; document.querySelector('#authErr').textContent = data.error; return; }
   document.querySelector('#signinStatus').textContent = 'Welcome, ' + data.name + ' 👋';
-  showApp(data.name);
+  window.me = data; showApp(data.name);
 }
 function toast(msg) {
   const el = document.querySelector('#toast');

@@ -32,3 +32,13 @@
 - [ ] New POCs: own folder + README + Render service entry in render.yaml
       + own OAuth client in the generic "Sagacious Projects" Google
       Cloud project.
+
+## Voter identity (added 2027-01-01)
+
+- [x] Creator cannot vote on own poll; share link per poll (`/?poll=<id>`)
+- [x] Creator chooses at poll creation: open (anonymous / manual email /
+      Google) or Google-verified sign-in mandatory
+- [x] Voter name/email + verified flag in response email and CSV export
+- [ ] **Facebook login** for poll takers (later): Facebook app in Meta
+      developers, "Continue with Facebook" alongside Google, same
+      verified-identity handling as Google mode.
