@@ -176,3 +176,166 @@ document.querySelector('#logout').onclick = async () => {
   location.reload();
 };
 initAuth();
+
+// --- Forms ---
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function switchTab(forms) {
+  $('#pollsView').hidden = forms; $('#formsView').hidden = !forms;
+  $('#tabPolls').classList.toggle('active', !forms);
+  $('#tabForms').classList.toggle('active', forms);
+  if (forms) loadForms();
+}
+$('#tabPolls').onclick = () => switchTab(false);
+$('#tabForms').onclick = () => switchTab(true);
+
+function questionBuilder() {
+  const div = document.createElement('div');
+  div.className = 'qbuilder';
+  div.innerHTML = `
+    <label>Question <span class="count"></span>
+      <textarea class="qtext" rows="2" maxlength="500" required placeholder="Your question (up to 500 characters)"></textarea></label>
+    <label>Answer type
+      <select class="qtype">
+        <option value="radio">Multiple choice (radio buttons)</option>
+        <option value="short">Short text answer (up to 200 characters)</option>
+        <option value="long">Long text answer (up to 1000 characters)</option>
+      </select></label>
+    <div class="qopts">
+      <label>Option 1 <input class="qopt" value="Yes"></label>
+      <label>Option 2 <input class="qopt" value="No"></label>
+      <button type="button" class="ghost addQOpt">+ Add option (max 10)</button>
+    </div>
+    <button type="button" class="ghost removeQ">Remove question</button>`;
+  const count = div.querySelector('.count');
+  div.querySelector('.qtext').oninput = (e) => count.textContent = `(${e.target.value.length}/500)`;
+  div.querySelector('.qtype').onchange = (e) =>
+    div.querySelector('.qopts').hidden = e.target.value !== 'radio';
+  div.querySelector('.addQOpt').onclick = () => {
+    const opts = div.querySelectorAll('.qopt');
+    if (opts.length >= 10) return toast('Maximum 10 options');
+    const label = document.createElement('label');
+    label.innerHTML = `Option ${opts.length + 1} <input class="qopt">`;
+    div.querySelector('.addQOpt').before(label);
+  };
+  div.querySelector('.removeQ').onclick = () => {
+    if (document.querySelectorAll('.qbuilder').length > 1) div.remove();
+  };
+  return div;
+}
+$('#formQuestions').appendChild(questionBuilder());
+$('#addQuestion').onclick = () => $('#formQuestions').appendChild(questionBuilder());
+
+$('#createForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const questions = [...document.querySelectorAll('.qbuilder')].map(div => ({
+    text: div.querySelector('.qtext').value,
+    type: div.querySelector('.qtype').value,
+    options: [...div.querySelectorAll('.qopt')].map(i => i.value),
+  }));
+  const r = await fetch('/api/forms', { method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ title: f.get('title'), description: f.get('description'),
+      targetGroup: f.get('targetGroup') || 'Everyone', voterMode: f.get('voterMode'),
+      durationDays: Number(f.get('duration')), questions }) });
+  const data = await r.json();
+  if (!r.ok) { $('#createFormErr').textContent = data.error; return; }
+  e.target.reset();
+  $('#formQuestions').innerHTML = ''; $('#formQuestions').appendChild(questionBuilder());
+  toast('🎉 Form posted! Share its link.');
+  loadForms();
+};
+
+const filledForms = JSON.parse(localStorage.filledForms || '{}');
+async function loadForms() {
+  let forms = await (await fetch('/api/forms')).json();
+  const sharedId = new URLSearchParams(location.search).get('form');
+  if (sharedId) forms = forms.filter(f => f.id === sharedId);
+  $('#forms').innerHTML = forms.length ? '' : '<p>No forms yet — create the first one above.</p>';
+  for (const f of forms) {
+    const div = document.createElement('div');
+    div.className = 'poll';
+    const done = filledForms[f.id];
+    div.innerHTML = `
+      <h3>${esc(f.title)}</h3>
+      <div class="meta"><span class="badge ${f.open ? '' : 'closed'}">${f.open ? timeLeft(f.endsAt) : 'Closed'}</span>
+      🎯 <b>${esc(f.targetGroup)}</b> · by ${esc(f.ownerName || 'unknown')} · ${f.totalResponses} responses</div>
+      <p class="desc">${esc(f.description)}</p>
+      <div class="sharerow"><input readonly value="${location.origin}/?form=${f.id}">
+      <button type="button" class="ghost copyLink">Copy share link</button></div>
+      <div class="identity"></div>
+      <form class="fillform"></form>
+      ${f.isOwner ? `<a href="/api/forms/${f.id}/export.csv">Export responses CSV</a>` : ''}`;
+    div.querySelector('.copyLink').onclick = async () => {
+      await navigator.clipboard.writeText(location.origin + '/?form=' + f.id);
+      toast('🔗 Share link copied');
+    };
+    const identity = div.querySelector('.identity');
+    let emailEl = null;
+    if (f.isOwner) identity.innerHTML = '<p class="ownnote">👑 Your form — share the link above. Creators cannot fill their own form.</p>';
+    else if (f.voterMode === 'google' && !window.me)
+      identity.innerHTML = '<p class="ownnote">🔐 Google sign-in is required to fill this form. <a href="/">Sign in</a></p>';
+    else if (!window.me) {
+      identity.innerHTML = '<label class="emaillabel">Your email (optional — or submit anonymously) <input type="email" placeholder="you@example.com"></label>';
+      emailEl = identity.querySelector('input');
+    }
+    const formEl = div.querySelector('.fillform');
+    f.questions.forEach((q, qi) => {
+      const block = document.createElement('div');
+      block.className = 'qblock';
+      if (q.type === 'radio') {
+        // Horizontal when <=4 short options (<=6 chars each), else vertical.
+        const horizontal = q.options.length <= 4 && q.options.every(o => o.length <= 6);
+        block.innerHTML = `<p class="qtitle">${qi+1}. ${esc(q.text)}</p>
+          <div class="radios ${horizontal ? 'horizontal' : 'vertical'}">
+          ${q.options.map((o, oi) => `<label class="radioopt">
+            <input type="radio" name="q${qi}" value="${oi}" ${done ? 'disabled' : ''}>
+            <span>${esc(o)}</span>${f.tallies?.[qi] ? ` <em>(${f.tallies[qi][oi]})</em>` : ''}</label>`).join('')}
+          </div>`;
+      } else if (q.type === 'short') {
+        block.innerHTML = `<label>${qi+1}. ${esc(q.text)}
+          <input class="answer" maxlength="200" placeholder="Short answer (up to 200 characters)" ${done ? 'disabled' : ''}></label>`;
+      } else {
+        block.innerHTML = `<label>${qi+1}. ${esc(q.text)}
+          <textarea class="answer" rows="4" maxlength="1000" placeholder="Long answer (up to 1000 characters)" ${done ? 'disabled' : ''}></textarea></label>`;
+      }
+      formEl.appendChild(block);
+    });
+    if (!f.isOwner && f.open && !done && !(f.voterMode === 'google' && !window.me)) {
+      const btn = document.createElement('button');
+      btn.type = 'submit'; btn.textContent = 'Submit response';
+      formEl.appendChild(btn);
+    }
+    if (done) formEl.insertAdjacentHTML('beforeend', '<p class="ownnote">✅ You already submitted this form.</p>');
+    formEl.onsubmit = async (e) => {
+      e.preventDefault();
+      const answers = f.questions.map((q, qi) => q.type === 'radio'
+        ? Number(formEl.querySelector(`input[name=q${qi}]:checked`)?.value ?? -1)
+        : formEl.querySelectorAll('.answer')[[...f.questions].slice(0, qi).filter(x => x.type !== 'radio').length]?.value || '');
+      const r = await fetch(`/api/forms/${f.id}/respond`, { method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ answers, voterId, voterEmail: emailEl?.value?.trim() || null }) });
+      const data = await r.json();
+      if (!r.ok) return toast('⚠️ ' + data.error);
+      filledForms[f.id] = true; localStorage.filledForms = JSON.stringify(filledForms);
+      toast('✅ Response submitted — thanks!');
+      loadForms();
+    };
+    $('#forms').appendChild(div);
+  }
+}
+// Shared form link: show forms view directly.
+if (new URLSearchParams(location.search).get('form')) {
+  const iv = setInterval(() => {
+    if (window.me !== undefined) {
+      clearInterval(iv);
+      if (!window.me) {
+        document.querySelector('#landing').hidden = true;
+        document.querySelector('#app').hidden = false;
+        document.querySelector('#whoami').innerHTML = '<a href="/" style="color:#c7d2fe">Sign in</a>';
+        document.querySelector('#logout').hidden = true;
+      }
+      document.querySelector('#createForm').closest('.card').hidden = !window.me;
+      switchTab(true);
+    }
+  }, 100);
+}

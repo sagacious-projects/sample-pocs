@@ -20,7 +20,7 @@ function save(db) {
   fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
 }
 let db = load();
-db.users ||= []; db.sessions ||= {};
+db.users ||= []; db.sessions ||= {}; db.forms ||= [];
 // --- Mailer: email each response to the poll creator via Gmail API ---
 // Env: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
 // (OAuth for sagacious.projects@gmail.com with gmail.send scope).
@@ -239,6 +239,116 @@ const server = http.createServer(async (req, res) => {
         pub.totalVotes ? Math.round(pub.counts[i] / pub.totalVotes * 100) : 0,
       ]));
       return send(res, 200, [...rows, [], ...voterRows].map(r => r.join(',')).join('\n'), 'text/csv');
+    }
+  }
+
+
+  if (parts[0] === 'api' && parts[1] === 'forms') {
+    const publicForm = (f, req) => {
+      const u = req ? sessionUser(req) : null;
+      const isOwner = !!(u && f.ownerId === u.id);
+      return {
+        id: f.id, title: f.title, description: f.description,
+        targetGroup: f.targetGroup, questions: f.questions,
+        createdAt: f.createdAt, endsAt: f.endsAt, open: isOpen(f),
+        totalResponses: f.responses.length, ownerName: f.ownerName || null,
+        voterMode: f.voterMode || 'open', isOwner,
+        // Radio tallies are public; free-text answers only for the owner.
+        tallies: f.questions.map((q, qi) => q.type === 'radio'
+          ? q.options.map((_, oi) => f.responses.filter(r => r.answers[qi] === oi).length)
+          : null),
+        responses: isOwner ? f.responses.map(r => ({
+          voterName: r.voterName, voterEmail: r.voterEmail, verified: r.verified,
+          answers: r.answers, at: r.at })) : undefined,
+      };
+    };
+    if (req.method === 'GET' && parts.length === 2) {
+      let forms = db.forms.map(f => publicForm(f, req));
+      if (url.searchParams.get('mine') === '1') forms = forms.filter(f => f.isOwner);
+      return send(res, 200, forms.reverse());
+    }
+    if (req.method === 'POST' && parts.length === 2) {
+      const user = sessionUser(req);
+      if (!user) return send(res, 401, { error: 'Sign in with Google to create a form' });
+      const b = await readBody(req);
+      if (!b.title?.trim()) return send(res, 400, { error: 'Title is required' });
+      const questions = (b.questions || []).map(q => ({
+        text: String(q.text || '').trim().slice(0, 500),
+        type: ['radio','short','long'].includes(q.type) ? q.type : 'short',
+        options: (q.options || []).map(o => String(o).trim()).filter(Boolean).slice(0, 10),
+      })).filter(q => q.text);
+      if (!questions.length) return send(res, 400, { error: 'Add at least one question' });
+      for (const q of questions)
+        if (q.type === 'radio' && q.options.length < 2)
+          return send(res, 400, { error: `Question "${q.text.slice(0,40)}" needs at least 2 options (max 10)` });
+      let endsAt;
+      if (b.endsAt) endsAt = new Date(b.endsAt);
+      else if (b.customHours) endsAt = new Date(Date.now() + Number(b.customHours) * 3600e3);
+      else endsAt = new Date(Date.now() + Math.min(10, Math.max(1, Number(b.durationDays) || 1)) * 86400e3);
+      if (isNaN(endsAt) || endsAt <= new Date()) return send(res, 400, { error: 'End time must be in the future' });
+      const form = {
+        id: crypto.randomUUID().slice(0, 8), title: b.title.trim(),
+        description: (b.description || '').trim(), questions,
+        targetGroup: (b.targetGroup || 'Everyone').trim(),
+        createdAt: new Date().toISOString(), endsAt: endsAt.toISOString(),
+        responses: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
+        voterMode: b.voterMode === 'google' ? 'google' : 'open',
+      };
+      db.forms.push(form); save(db);
+      return send(res, 201, publicForm(form, req));
+    }
+    const form = db.forms.find(f => f.id === parts[2]);
+    if (!form) return send(res, 404, { error: 'Form not found' });
+    if (req.method === 'GET' && parts.length === 3) return send(res, 200, publicForm(form, req));
+    if (req.method === 'POST' && parts[3] === 'respond') {
+      if (!isOpen(form)) return send(res, 400, { error: 'This form has closed' });
+      const b = await readBody(req);
+      const user = sessionUser(req);
+      if (user && form.ownerId === user.id)
+        return send(res, 403, { error: 'You created this form — share its link instead of filling it.' });
+      let voterName = null, voterEmail = null, verified = false;
+      if (form.voterMode === 'google') {
+        if (!user) return send(res, 401, { error: 'This form requires Google sign-in.' });
+        voterName = user.name; voterEmail = user.email; verified = true;
+      } else if (user) { voterName = user.name; voterEmail = user.email; verified = true; }
+      else if (b.voterEmail) {
+        voterEmail = String(b.voterEmail).trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(voterEmail))
+          return send(res, 400, { error: 'Please enter a valid email, or submit anonymously.' });
+      }
+      const voterId = String(b.voterId || '').slice(0, 64);
+      if (!voterId) return send(res, 400, { error: 'voterId required' });
+      if (form.responses.some(r => r.voterId === voterId || (voterEmail && r.voterEmail === voterEmail)))
+        return send(res, 409, { error: 'You already submitted this form' });
+      const answers = form.questions.map((q, i) => {
+        const a = (b.answers || [])[i];
+        if (q.type === 'radio') {
+          const n = Number(a);
+          return (n >= 0 && n < q.options.length) ? n : null;
+        }
+        return String(a || '').trim().slice(0, q.type === 'long' ? 1000 : 200);
+      });
+      if (answers.some((a, i) => form.questions[i].type === 'radio' && a === null))
+        return send(res, 400, { error: 'Please answer every multiple-choice question' });
+      form.responses.push({ answers, voterId, voterName, voterEmail, verified, at: new Date().toISOString() });
+      save(db);
+      const lines = form.questions.map((q, i) =>
+        `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : (answers[i] || '(blank)')}`).join('\n');
+      sendMail(form.ownerEmail, `New form response: ${form.title}`,
+        `Someone just filled your form "${form.title}" (target group: ${form.targetGroup}).\n\n` +
+        `Respondent: ${voterName || 'Anonymous'}${voterEmail ? ' <' + voterEmail + '>' : ''}${verified ? ' (Google verified)' : voterEmail ? ' (email entered manually)' : ''}\n\n${lines}\n\n` +
+        `Total responses so far: ${form.responses.length}\nForm ends: ${new Date(form.endsAt).toLocaleString()}\n\n— Collecting Polls`)
+        .catch(e => console.error('sendMail error', e));
+      return send(res, 200, publicForm(form, req));
+    }
+    if (req.method === 'GET' && parts[3] === 'export.csv') {
+      const user = sessionUser(req);
+      if (!user || form.ownerId !== user.id) return send(res, 403, { error: 'Only the form creator can export responses' });
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [['voter_name','voter_email','verified','at', ...form.questions.map(q => q.text)],
+        ...form.responses.map(r => [r.voterName || 'Anonymous', r.voterEmail || '', r.verified ? 'google' : '', r.at,
+          ...form.questions.map((q, i) => q.type === 'radio' ? q.options[r.answers[i]] : r.answers[i])])];
+      return send(res, 200, rows.map(r => r.map(esc).join(',')).join('\n'), 'text/csv');
     }
   }
 

@@ -66,3 +66,20 @@ button.ghost.light{color:#c7d2fe}
 .sharerow input{flex:1;margin:0;background:#f6f7f9}
 .ownnote{background:#eef2ff;border-radius:8px;padding:10px 12px;font-size:14px}
 .emaillabel{font-weight:400}
+.tabs{display:flex;gap:8px}
+.tab{background:#e5e7eb;color:#1a1a2e;font-weight:700}
+.tab.active{background:#4f46e5;color:#fff}
+.qbuilder{border:1px solid #e5e7eb;border-radius:12px;padding:14px;margin:12px 0;background:#fbfbfc}
+.qbuilder .count{color:#888;font-weight:400;font-size:12px}
+.qblock{margin:16px 0}
+.qtitle{font-weight:600;margin:0 0 8px}
+.radios{display:flex;gap:10px}
+.radios.vertical{flex-direction:column}
+.radios.horizontal{flex-direction:row;flex-wrap:wrap}
+.radioopt{display:flex;align-items:center;gap:8px;margin:0;padding:10px 14px;border:1px solid #ddd;
+  border-radius:99px;cursor:pointer;font-weight:500;background:#fff;transition:all .15s ease}
+.radios.vertical .radioopt{border-radius:10px}
+.radioopt:hover{border-color:#4f46e5}
+.radioopt:has(input:checked){background:#eef2ff;border-color:#4f46e5}
+.radioopt input{width:auto;margin:0}
+.radioopt em{color:#888;font-style:normal;font-size:12px}

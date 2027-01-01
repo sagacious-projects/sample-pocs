@@ -49,6 +49,11 @@
   </div>
 </header>
 <main>
+  <nav class="tabs">
+    <button type="button" id="tabPolls" class="tab active">Polls</button>
+    <button type="button" id="tabForms" class="tab">Forms</button>
+  </nav>
+  <div id="pollsView">
   <section class="card">
     <h2>Create a poll</h2>
     <form id="create">
@@ -89,6 +94,36 @@
     </div>
     <div id="polls"></div>
   </section>
+  </div>
+  <div id="formsView" hidden>
+  <section class="card">
+    <h2>Create a form</h2>
+    <form id="createForm">
+      <label>Form title <input name="title" required placeholder="e.g. Community feedback"></label>
+      <label>Description <textarea name="description" rows="2" placeholder="Optional context"></textarea></label>
+      <label>Target group <input name="targetGroup" placeholder="e.g. Residents, Students, Everyone"></label>
+      <label>Who can fill this form?
+        <select name="voterMode">
+          <option value="open">Anyone — anonymous, or enter email manually / sign in with Google</option>
+          <option value="google">Google-verified users only — sign-in mandatory</option>
+        </select>
+      </label>
+      <label>Duration
+        <select name="duration">
+          <option value="1">1 day</option><option value="3">3 days</option>
+          <option value="5">5 days</option><option value="7">7 days</option>
+          <option value="10">10 days</option>
+        </select>
+      </label>
+      <h3>Questions</h3>
+      <div id="formQuestions"></div>
+      <button type="button" id="addQuestion" class="ghost">+ Add question</button>
+      <br><button type="submit">Post form</button>
+      <p class="err" id="createFormErr"></p>
+    </form>
+  </section>
+  <section><div id="forms"></div></section>
+  </div>
 </main>
 </section>
 <div id="toast" role="status"></div>
