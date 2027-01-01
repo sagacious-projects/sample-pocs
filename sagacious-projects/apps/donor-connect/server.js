@@ -357,8 +357,11 @@ function blogMatches(post, q) {
 const sortBlogPosts = rows => rows.sort((a, b) =>
   (b.featured ? 1 : 0) - (a.featured ? 1 : 0) ||
   String(b.createdAt).localeCompare(String(a.createdAt)));
+const blogSlug = post => post.seeded ? post.id.replace(/^seed-/, '')
+  : post.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '').slice(0, 60) + '-' + post.id.slice(0, 8);
 function publicBlogPost(post, viewer) {
-  return { id: post.id, title: post.title, category: post.category,
+  return { id: post.id, slug: blogSlug(post), title: post.title, category: post.category,
     tags: post.tags || [], featured: !!post.featured,
     body: post.body, authorName: post.authorName, seeded: !!post.seeded,
     status: post.status, isMine: !!(viewer && post.authorId === viewer.id),
@@ -689,7 +692,7 @@ async function handle(req, res, basePath = '') {
             disclaimer: DISCLAIMER });
         }
         if (req.method === 'GET' && parts[2]) {
-          const post = db.blogPosts.find(x => x.id === parts[2]);
+          const post = db.blogPosts.find(x => x.id === parts[2] || blogSlug(x) === parts[2]);
           if (!post || !(post.status === 'approved' || isAdmin(user) ||
               (user && post.authorId === user.id)))
             return send(res, 404, { error: 'Blog post not found' });
@@ -1293,12 +1296,24 @@ async function handle(req, res, basePath = '') {
     }
   }
 
-  const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  // Separate pages (SPA shell): /, /request, /requests, /donate,
+  // /hospitals, /blog, /blog/<slug>, /recognition, /about, /contact,
+  // /admin. Frontend routes by pathname; ?request=<id> alias on home.
+  const PAGE_ROUTES = ['request', 'requests', 'donate', 'hospitals',
+    'blog', 'recognition', 'about', 'contact', 'admin'];
+  const isPage = url.pathname === '/' || url.pathname === '/index.html' ||
+    PAGE_ROUTES.includes(parts[0]) && (parts.length === 1 ||
+      (parts[0] === 'blog' && parts.length === 2));
+  const file = isPage ? 'index.html' : url.pathname.slice(1);
   const filePath = path.join(PUBLIC_DIR, path.normalize(file));
   if (!filePath.startsWith(PUBLIC_DIR) || !MIME[path.extname(filePath)])
     return send(res, 404, { error: 'Not found' });
   fs.readFile(filePath, (err, content) => {
     if (err) return send(res, 404, { error: 'Not found' });
+    if (isPage) // absolute asset paths so nested /blog/<slug> works
+      content = content.toString()
+        .replace('href="style.css"', `href="${basePath}/style.css"`)
+        .replace('src="app.js"', `src="${basePath}/app.js"`);
     send(res, 200, content, MIME[path.extname(filePath)]);
   });
 }

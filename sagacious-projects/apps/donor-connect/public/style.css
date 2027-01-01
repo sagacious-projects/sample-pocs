@@ -86,3 +86,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 .badge.featured{background:#fef9c3;color:#854d0e;text-transform:none}
 .card.blogpost.featured{border-color:#fde68a;background:#fffbeb}
+
+.mainnav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 4px;border-bottom:1px solid #eee;padding-bottom:10px}
+.mainnav a{text-decoration:none;color:#333;background:#f1f1f4;border:1px solid #e8e8ec;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600}
+.mainnav a.active{background:#b91c1c;color:#fff;border-color:#b91c1c}
+.quickactions{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px}
+.btn.ghostbtn{background:#fff;color:#b91c1c;border:1px solid #ddd}
+.extlinks ul{margin:8px 0;padding-left:18px}.extlinks li{margin:6px 0}
+.blogpost h3 a{color:inherit;text-decoration:none}.blogpost h3 a:hover{text-decoration:underline}

@@ -6,9 +6,26 @@ donors**, contacts stay private until a donor volunteers, and fulfilment
 is tracked unit by unit (donor pledges + blood-bank contributions).
 
 - Live (after deploy): https://sagacious-projects.onrender.com/donor-connect/
-- Footer version: v0.8 (increment every deploy)
+- Footer version: v0.9 (increment every deploy)
 - Testing/draft notice stays in the UI until the owner says otherwise.
   In a real emergency, call the hospital / blood bank directly.
+
+## Pages
+
+Separate pages under `/donor-connect` (nav header; server serves the
+SPA shell, frontend routes by pathname), structured like established
+Indian portals (eRaktKosh / Friends2Support / BloodConnect / IRCS —
+Find Blood / Donate / Request / Blood Banks / Learn):
+
+- `/` Home — live map/stats, quick actions, trusted external links
+  (eRaktKosh, Indian Red Cross Society, Friends2Support, BloodConnect;
+  linked only, no donor data copied)
+- `/request` create a blood request · `/requests` browse open requests
+  (`/?request=<id>` share link still works as an alias)
+- `/donate` donor registration · `/hospitals` hospitals & blood banks
+- `/blog` searchable blog · `/blog/<slug>` individual post page
+- `/recognition` · `/about` (incl. external links) · `/contact` ·
+  `/admin` (admins only)
 
 ## Features
 

@@ -1,5 +1,19 @@
 // Donor Connect frontend — prefix-aware (gateway /donor-connect/).
-const BASE = location.pathname.replace(/\/(index\.html)?$/, '');
+// Page routing: / (home) /request /requests /donate /hospitals /blog
+// /blog/<slug> /recognition /about /contact /admin under the mount prefix.
+const PAGE_ROUTES = ['request','requests','donate','hospitals','blog',
+  'recognition','about','contact','admin'];
+const _parts = location.pathname.split('/').filter(Boolean);
+const _routeIdx = _parts.findIndex(p => PAGE_ROUTES.includes(p));
+const BASE = _routeIdx === -1
+  ? location.pathname.replace(/\/(index\.html)?$/, '')
+  : (_routeIdx === 0 ? '' : '/' + _parts.slice(0, _routeIdx).join('/'));
+const ROUTE = _routeIdx === -1 ? 'home' : _parts[_routeIdx];
+const BLOG_KEY = ROUTE === 'blog' && _parts[_routeIdx + 1]
+  ? decodeURIComponent(_parts[_routeIdx + 1]) : null;
+const PAGE = BLOG_KEY ? 'blogpost'
+  : (ROUTE === 'home' && new URLSearchParams(location.search).get('request'))
+    ? 'requests' : ROUTE; // ?request=<id> share alias
 const api = (p, opts) => fetch(BASE + p, opts).then(async r => {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
@@ -68,7 +82,7 @@ function renderAuth() {
     ? `${esc(me.name)} <span class="role ${esc(me.role)}">${esc(roleLabel(me.role))}</span>` : '';
   $('#googleBtn').hidden = !!me;
   $('#logout').hidden = !me;
-  $('#adminTab').hidden = !isAdminMe();
+  $('#adminNav').hidden = !isAdminMe();
   renderAdminRequestBox();
   if (me?.donor) {
     const f = $('#donorForm');
@@ -111,13 +125,13 @@ function renderAdminRequestBox() {
     return;
   }
   if (me.role === 'super') {
-    el.innerHTML = '<p>👑 You are the <b>super-admin</b>. Approve community admins in the Admin tab.</p>';
+    el.innerHTML = '<p>👑 You are the <b>super-admin</b>. Approve community admins on the Admin page.</p>';
     return;
   }
   const r = me.adminRequest;
   if (me.role === 'admin' || r?.status === 'approved') {
     el.innerHTML = `<p>✅ You are a <b>community admin</b>${r ? ` for ${esc(r.area)} (${esc(r.pincode)})` : ''}. ` +
-      'You can approve requests and manage hospitals in the Admin tab.</p>';
+      'You can approve requests and manage hospitals on the Admin page.</p>';
     return;
   }
   if (!me.donor) {
@@ -372,7 +386,7 @@ function renderSharedRequest() {
       <button type="button" disabled>Volunteer to donate</button>`;
   else if (!me.donor.available)
     action = `<p>Your donor profile is set to unavailable. Mark yourself
-      available in the Donate tab to volunteer.</p>
+      available on the Donate page to volunteer.</p>
       <button type="button" disabled>Volunteer to donate</button>`;
   else
     action = `<p>✅ Your <b>${esc(me.donor.bloodGroup)}</b> blood can help this
@@ -423,19 +437,23 @@ function renderSharedRequest() {
   if (!me) initAuth();
 }
 
-// ---- Tabs ----
-$('#tabs').addEventListener('click', e => {
-  const btn = e.target.closest('[data-tab]');
-  if (!btn) return;
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === btn));
-  for (const name of ['requests', 'donate', 'hospitals', 'blog', 'recognition', 'about', 'admin'])
-    $('#tab-' + name).hidden = name !== btn.dataset.tab;
-  if (btn.dataset.tab === 'admin') loadAdmin();
-  if (btn.dataset.tab === 'hospitals') loadHospitals();
-  if (btn.dataset.tab === 'blog') { loadBlog(); loadMyBlog(); }
-  if (btn.dataset.tab === 'recognition') loadRecognition();
-  if (btn.dataset.tab === 'donate') loadMyVolunteerHours();
-});
+// ---- Page router ----
+const PAGE_TITLES = { home:'Donor Connect', request:'Request Blood',
+  requests:'Find Blood', donate:'Donate', hospitals:'Blood Banks',
+  blog:'Learn — Blog', blogpost:'Blog', recognition:'Recognition',
+  about:'About', contact:'Contact', admin:'Admin' };
+function showPage() {
+  document.querySelectorAll('.page').forEach(el =>
+    el.hidden = el.id !== 'page-' + PAGE);
+  document.querySelectorAll('[data-nav]').forEach(el => {
+    el.href = BASE + (el.dataset.nav === '/' ? '/' : el.dataset.nav);
+    el.classList.toggle('active',
+      el.dataset.nav === '/' + ROUTE || (ROUTE === 'home' && el.dataset.nav === '/'));
+  });
+  document.title = PAGE_TITLES[PAGE] + ' · Donor Connect';
+  if (PAGE === 'admin' && !isAdminMe())
+    $('#adminOverview').textContent = 'Admins only — sign in with an admin account.';
+}
 
 // ---- Requests ----
 function requestCard(r, adminView) {
@@ -783,7 +801,7 @@ $('#importForm').onsubmit = async e => {
 
 // ---- Blog / recognition / contact ----
 const blogCard = post => `<article class="card blogpost${post.featured ? ' featured' : ''}">
-  <h3>${post.featured ? '<span class="badge featured">⭐ Featured</span> ' : ''}${esc(post.title)}</h3>
+  <h3>${post.featured ? '<span class="badge featured">⭐ Featured</span> ' : ''}<a href="${BASE}/blog/${esc(post.slug || post.id)}">${esc(post.title)}</a></h3>
   <div class="meta">${esc(post.authorName)} · ${esc(post.category)} ·
     ${esc(String(post.createdAt).slice(0, 10))}
     ${post.status !== 'approved' ? '· <span class="badge pending">' + esc(post.status) + '</span>' : ''}</div>
@@ -882,7 +900,29 @@ $('#contactForm').onsubmit = async e => {
   } catch (err) { toast(err.message); }
 };
 
-function loadAll() { loadLanding(); loadRequests(); loadHospitals(); loadBlog(); loadRecognition(); loadMyVolunteerHours(); if (isAdminMe()) loadAdmin(); }
+async function loadBlogPost() {
+  if (!BLOG_KEY) return;
+  try {
+    const d = await api('/api/blog/' + encodeURIComponent(BLOG_KEY));
+    document.title = d.post.title + ' · Donor Connect';
+    $('#blogPostDetail').innerHTML = blogCard(d.post) +
+      `<p class="hint disclaimer">Disclaimer: ${esc(DISCLAIMER_SHORT)}</p>`;
+  } catch {
+    $('#blogPostDetail').innerHTML =
+      '<p class="empty">Post not found, or awaiting admin approval.</p>';
+  }
+}
+function loadAll() {
+  showPage();
+  if (PAGE === 'home') loadLanding();
+  if (PAGE === 'requests') loadRequests();
+  if (PAGE === 'hospitals') loadHospitals();
+  if (PAGE === 'blog') { loadBlog(); loadMyBlog(); }
+  if (PAGE === 'blogpost') loadBlogPost();
+  if (PAGE === 'recognition') loadRecognition();
+  if (PAGE === 'donate') loadMyVolunteerHours();
+  if (PAGE === 'admin' && isAdminMe()) loadAdmin();
+}
 fillGroups($('#reqGroup'), 'Donor group (any)');
 fillGroups($('#donorForGroup'), 'For patient group (any)');
 fillGroups(document.querySelector('#requestForm [name=bloodGroup]'));
@@ -904,6 +944,7 @@ api('/api/hospitals').then(d => {
     if (opt) $('#requestForm').elements.pincode.value = opt.dataset.pincode;
   });
 }).catch(() => {});
+showPage();
 loadSharedRequest();
 initAuth().then(() => { loadAll(); loadSharedRequest(); });
-setInterval(loadLanding, 60000); // keep landing stats/map live
+if (PAGE === 'home') setInterval(loadLanding, 60000);
