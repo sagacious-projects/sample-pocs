@@ -46,5 +46,5 @@
 ## Forms as assignments (added 2027-01-01)
 
 - [x] Checkbox questions (multiple answers) — useful for student assignments
-- [ ] Rich text / formatting in questions and answers (bold, lists, links,
+- [x] Rich text formatting for long answers (bold/italic/underline/lists/links); more formatting in questions and answers (bold, lists, links,
       maybe images/code) — plain text for now, add formatting editor later

@@ -266,7 +266,16 @@ async function loadForms() {
       <div class="identity"></div>
       <div class="formlayout"><div class="progressrail"></div><form class="fillform"></form></div>
       <div class="pagenav"></div>
-      ${f.isOwner ? `<a href="/api/forms/${f.id}/export.csv">Export responses CSV</a>` : ''}`;
+      ${f.isOwner ? `<a href="/api/forms/${f.id}/export.csv">Export responses CSV</a>
+        <div class="responses">${(f.responses || []).map(r => `
+          <div class="response"><b>${esc(r.voterName || 'Anonymous')}</b>
+          ${r.voterEmail ? esc(r.voterEmail) : ''} ${r.verified ? '✓' : ''}
+          ${f.questions.map((q, qi) => `<p class="rqa"><span>${qi+1}. ${esc(q.text)}</span><br>
+            ${q.type === 'radio' ? esc(q.options[r.answers[qi]])
+              : q.type === 'checkbox' ? esc((r.answers[qi]||[]).map(n => q.options[n]).join(', '))
+              : q.type === 'long' ? `<span class="richview">${r.answers[qi] || ''}</span>`
+              : esc(r.answers[qi] || '')}</p>`).join('')}
+          </div>`).join('') || '<p>No responses yet.</p>'}</div>` : ''}`;
     div.querySelector('.copyLink').onclick = async () => {
       await navigator.clipboard.writeText(location.origin + '/?form=' + f.id);
       toast('🔗 Share link copied');
@@ -306,8 +315,27 @@ async function loadForms() {
         block.innerHTML = `<label>${qi+1}. ${esc(q.text)}
           <input class="answer" maxlength="200" placeholder="Short answer" ${done ? 'disabled' : ''}></label>`;
       } else {
-        block.innerHTML = `<label>${qi+1}. ${esc(q.text)}
-          <textarea class="answer" rows="4" maxlength="1000" placeholder="Long answer" ${done ? 'disabled' : ''}></textarea></label>`;
+        block.innerHTML = `<p class="qtitle">${qi+1}. ${esc(q.text)}</p>
+          <div class="richwrap">
+            <div class="toolbar">
+              <button type="button" data-cmd="bold"><b>B</b></button>
+              <button type="button" data-cmd="italic"><i>I</i></button>
+              <button type="button" data-cmd="underline"><u>U</u></button>
+              <button type="button" data-cmd="insertUnorderedList">• List</button>
+              <button type="button" data-cmd="insertOrderedList">1. List</button>
+              <button type="button" data-cmd="link">🔗 Link</button>
+            </div>
+            <div class="answer rich" contenteditable="${done ? 'false' : 'true'}" data-placeholder="Long answer — formatting supported"></div>
+          </div>`;
+        block.querySelectorAll('.toolbar button').forEach(btn => btn.onclick = () => {
+          const editor = block.querySelector('.rich');
+          editor.focus();
+          if (btn.dataset.cmd === 'link') {
+            const url = prompt('Link URL (https://…)');
+            if (url) document.execCommand('createLink', false, url);
+          } else document.execCommand(btn.dataset.cmd, false, null);
+          formEl.dispatchEvent(new Event('input', { bubbles: true }));
+        });
       }
       formEl.appendChild(block);
     });
@@ -322,7 +350,8 @@ async function loadForms() {
       const q = f.questions[qi];
       if (q.type === 'radio' || q.type === 'checkbox') return !!formEl.querySelector(`input[name=q${qi}]:checked`);
       const idx = f.questions.slice(0, qi).filter(x => x.type !== 'radio' && x.type !== 'checkbox').length;
-      return !!(formEl.querySelectorAll('.answer')[idx]?.value.trim());
+      const el = formEl.querySelectorAll('.answer')[idx];
+      return !!((el?.value ?? el?.textContent ?? '').trim());
     };
     function renderProgress() {
       const doneCount = f.questions.filter((_, qi) => answered(qi)).length;
@@ -361,7 +390,8 @@ async function loadForms() {
         ? Number(formEl.querySelector(`input[name=q${qi}]:checked`)?.value ?? -1)
         : q.type === 'checkbox'
         ? [...formEl.querySelectorAll(`input[name=q${qi}]:checked`)].map(el => Number(el.value))
-        : formEl.querySelectorAll('.answer')[[...f.questions].slice(0, qi).filter(x => x.type !== 'radio' && x.type !== 'checkbox').length]?.value || '');
+        : (() => { const el = formEl.querySelectorAll('.answer')[[...f.questions].slice(0, qi).filter(x => x.type !== 'radio' && x.type !== 'checkbox').length];
+          return el?.classList.contains('rich') ? el.innerHTML : (el?.value || ''); })());
       const r = await fetch(`/api/forms/${f.id}/respond`, { method: 'POST',
         headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ answers, voterId, voterEmail: emailEl?.value?.trim() || null }) });

@@ -124,3 +124,14 @@ button.ghost.light{color:#c7d2fe}
 .radioset{border:0;padding:0;margin:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .radioset legend{font-size:14px;font-weight:600;margin-bottom:6px}
 .multi{color:#888;font-weight:400;font-size:13px}
+
+.richwrap{border:1px solid #ccc;border-radius:10px;overflow:hidden;background:#fff}
+.toolbar{display:flex;gap:4px;padding:6px;background:#f6f7f9;border-bottom:1px solid #e5e7eb;flex-wrap:wrap}
+.toolbar button{background:#fff;color:#1a1a2e;border:1px solid #ddd;padding:5px 10px;border-radius:7px;font-size:13px}
+.rich{min-height:110px;padding:12px;outline:none;line-height:1.55}
+.rich:empty:before{content:attr(data-placeholder);color:#999}
+.rich ul,.rich ol,.richview ul,.richview ol{margin:6px 0;padding-left:22px}
+.responses{margin-top:16px;display:grid;gap:12px}
+.response{border:1px solid #e5e7eb;border-radius:12px;padding:14px;background:#fbfbfc}
+.rqa{margin:10px 0}.rqa>span:first-child{color:#555;font-size:13px;font-weight:600}
+.richview{display:block;margin-top:4px;line-height:1.55}

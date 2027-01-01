@@ -73,6 +73,27 @@ async function verifyGoogleToken(credential) {
   return { sub: info.sub, name: info.name, email: info.email || null };
 }
 
+// Allow only simple formatting tags in rich-text (long) answers.
+function sanitizeHtml(html) {
+  let out = String(html || '').slice(0, 6000);
+  out = out.replace(/<\/?(script|style|iframe|object|embed|form|input|button)[^>]*>/gi, '');
+  out = out.replace(/<(\/?)(b|strong|i|em|u|ul|ol|li|p|br|div|span|a)(\s[^>]*)?>/gi,
+    (m, slash, tag, attrs) => {
+      tag = tag.toLowerCase();
+      if (tag === 'a' && !slash) {
+        const href = (attrs || '').match(/href="([^"]+)"/i);
+        return href && /^https?:\/\//i.test(href[1]) ? `<a href="${href[1]}" target="_blank" rel="noopener">` : '<a>';
+      }
+      return `<${slash}${tag}>`;
+    });
+  out = out.replace(/<(?![a-z/][^>]*>)/g, '&lt;');
+  // Strip any remaining tags not in the allowlist.
+  out = out.replace(/<\/?(?!b>|strong>|i>|em>|u>|ul>|ol>|li>|p>|br>|div>|span>|a[ >])[a-z][^>]*>/gi, '');
+  return out;
+}
+const stripHtml = (html) => String(html || '')
+  .replace(/<li>/gi, '\n- ').replace(/<br\/?>|<\/p>|<\/div>/gi, '\n')
+  .replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&amp;/g, '&').trim();
 const isOpen = (p) => Date.now() < new Date(p.endsAt).getTime();
 function publicPoll(p, req) {
   const u = req ? sessionUser(req) : null;
@@ -339,14 +360,14 @@ const server = http.createServer(async (req, res) => {
           return (Array.isArray(a) ? a : []).map(Number)
             .filter(n => n >= 0 && n < q.options.length);
         }
-        return String(a || '').trim().slice(0, q.type === 'long' ? 1000 : 200);
+        return q.type === 'long' ? sanitizeHtml(a) : String(a || '').trim().slice(0, 200);
       });
       if (answers.some((a, i) => form.questions[i].type === 'radio' && a === null))
         return send(res, 400, { error: 'Please answer every multiple-choice question' });
       form.responses.push({ answers, voterId, voterName, voterEmail, verified, at: new Date().toISOString() });
       save(db);
       const lines = form.questions.map((q, i) =>
-        `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : q.type === 'checkbox' ? answers[i].map(n => q.options[n]).join(', ') : (answers[i] || '(blank)')}`).join('\n');
+        `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : q.type === 'checkbox' ? answers[i].map(n => q.options[n]).join(', ') : q.type === 'long' ? (stripHtml(answers[i]) || '(blank)') : (answers[i] || '(blank)')}`).join('\n');
       sendMail(form.ownerEmail, `New form response: ${form.title}`,
         `Someone just filled your form "${form.title}" (target group: ${form.targetGroup}).\n\n` +
         `Respondent: ${voterName || 'Anonymous'}${voterEmail ? ' <' + voterEmail + '>' : ''}${verified ? ' (Google verified)' : voterEmail ? ' (email entered manually)' : ''}\n\n${lines}\n\n` +
@@ -360,7 +381,7 @@ const server = http.createServer(async (req, res) => {
       const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const rows = [['voter_name','voter_email','verified','at', ...form.questions.map(q => q.text)],
         ...form.responses.map(r => [r.voterName || 'Anonymous', r.voterEmail || '', r.verified ? 'google' : '', r.at,
-          ...form.questions.map((q, i) => q.type === 'radio' ? q.options[r.answers[i]] : q.type === 'checkbox' ? (r.answers[i]||[]).map(n => q.options[n]).join('; ') : r.answers[i])])];
+          ...form.questions.map((q, i) => q.type === 'radio' ? q.options[r.answers[i]] : q.type === 'checkbox' ? (r.answers[i]||[]).map(n => q.options[n]).join('; ') : q.type === 'long' ? stripHtml(r.answers[i]) : r.answers[i])])];
       return send(res, 200, rows.map(r => r.map(esc).join(',')).join('\n'), 'text/csv');
     }
   }
