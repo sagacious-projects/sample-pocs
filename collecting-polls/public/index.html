@@ -3,85 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Collecting Polls — Sample POC</title>
+<title>Collecting Forms</title>
 <link rel="stylesheet" href="style.css">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 
-<!-- Landing / welcome view (shown when signed out) -->
 <section id="landing" class="view">
   <div class="hero">
     <div class="hero-copy">
-      <p class="eyebrow">Collecting Polls</p>
+      <p class="eyebrow">Collecting Forms</p>
       <h1>Ask <span class="accent" id="rotator">anyone</span>.<br>Get answers by email.</h1>
-      <p class="sub">Polls & forms. Share a link, get answers by email.</p>
+      <p class="sub">Forms & quick polls. Share a link, get answers by email.</p>
     </div>
     <aside class="signin-card">
       <h2>Welcome 👋</h2>
-<p>Sign in to create polls & forms. Answers come to your email.</p>
+      <p>Sign in to create forms. Answers come to your email.</p>
       <div id="googleBtn"></div>
       <p id="signinStatus"></p>
       <p class="err" id="authErr"></p>
-<p class="small">New here? Sign-in creates your account.</p>
+      <p class="small">New here? Sign-in creates your account.</p>
     </aside>
   </div>
 </section>
 
-<!-- App view (shown when signed in) -->
 <section id="app" class="view" hidden>
 <header>
-  <div class="headrow"><h1>Collecting Polls</h1>
-    <div><span id="whoami"></span> <button id="logout" class="logoutbtn">Log out</button></div>
+  <div class="headrow"><h1>Collecting Forms</h1>
+    <div><span id="whoami"></span>
+      <button id="mailtest" class="ghost" hidden>✉️ Test email</button>
+      <button id="logout" class="logoutbtn">Log out</button></div>
   </div>
 </header>
 <main>
-  <nav class="tabs">
-    <button type="button" id="tabPolls" class="tab active">Polls</button>
-    <button type="button" id="tabForms" class="tab">Forms</button>
-  </nav>
-  <div id="pollsView">
-  <div class="viewhead"><h2>My polls & participated</h2>
-    <button type="button" id="newPollBtn">+ Create new poll</button></div>
-  <section class="card" id="createPollCard" hidden>
-    <h2 id="pollFormTitle">Create a poll</h2>
-    <form id="create">
-      <label>Question <input name="title" required placeholder="Your question"></label>
-      <label>Description <textarea name="description" rows="2" placeholder="Optional"></textarea></label>
-      <div id="options">
-        <label>Option 1 <input class="opt" required></label>
-        <label>Option 2 <input class="opt" required></label>
-      </div>
-      <button type="button" id="addOpt" class="ghost">+ Add option</button>
-      <label>Tags (comma separated) <input name="tags" placeholder="ev, community"></label>
-      <fieldset class="radioset"><legend>Who can vote?</legend>
-        <label class="radioopt"><input type="radio" name="voterMode" value="open" checked><span>Anyone</span></label>
-        <label class="radioopt"><input type="radio" name="voterMode" value="google"><span>Google sign-in required</span></label>
-      </fieldset>
-      <label>End date
-        <div class="datepicker" data-picker>
-          <button type="button" class="datebtn">📅 <span>Select end date</span></button>
-          <input type="time" class="endtime" value="23:59" aria-label="End time">
-          <div class="calendar" hidden></div>
-        </div>
-      </label>
-      <label class="checklabel"><input type="checkbox" name="showStats" checked>
-        Show live results to voters</label>
-      <button type="submit">Post poll</button>
-      <p class="err" id="createErr"></p>
-    </form>
-  </section>
-  <section>
-    <div class="filters">
-      <input id="filterGroup" placeholder="Search my polls…">
-      <select id="filterStatus"><option value="">All polls</option><option value="open">Open</option><option value="closed">Closed</option><option value="mine">My polls</option></select>
-    </div>
-    <div id="polls"></div>
-  </section>
-  </div>
-  <div id="formsView" hidden>
   <div class="viewhead"><h2>My forms & participated</h2>
-    <button type="button" id="newFormBtn">+ Create new form</button></div>
+    <div class="headbtns">
+      <button type="button" id="quickPollBtn" class="ghost">🗳️ Quick poll</button>
+      <button type="button" id="newFormBtn">+ Create new form</button>
+    </div></div>
+
   <section class="card" id="createFormCard" hidden>
     <h2 id="formFormTitle">Create a form</h2>
     <form id="createForm">
@@ -91,6 +51,13 @@
         <label class="radioopt"><input type="radio" name="voterMode" value="open" checked><span>Anyone</span></label>
         <label class="radioopt"><input type="radio" name="voterMode" value="google"><span>Google sign-in required</span></label>
       </fieldset>
+      <fieldset class="radioset"><legend>Invite groups (optional)</legend>
+        <div id="groupChecks"><p class="small">No groups yet — create one under My groups below.</p></div>
+      </fieldset>
+      <label class="checklabel"><input type="checkbox" name="restrictToInvited">
+        Only invited group members can submit</label>
+      <label class="checklabel"><input type="checkbox" name="showStats" checked>
+        Show live results (for single-question quick polls)</label>
       <label>End date
         <div class="datepicker" data-picker>
           <button type="button" class="datebtn">📅 <span>Select end date</span></button>
@@ -115,8 +82,25 @@
       <p class="err" id="createFormErr"></p>
     </form>
   </section>
-  <section><div id="forms"></div></section>
-  </div>
+
+  <section>
+    <div class="filters">
+      <input id="filterGroup" placeholder="Search my forms…">
+      <select id="filterStatus"><option value="">All forms</option><option value="open">Open</option><option value="closed">Closed</option><option value="mine">Created by me</option></select>
+    </div>
+    <div id="forms"></div>
+  </section>
+
+  <section class="card" id="groupsCard">
+    <div class="viewhead"><h2>My groups</h2></div>
+    <p class="small">Groups for HR teams, classes, residents — invite a whole group to a form and track who responded.</p>
+    <form id="createGroup">
+      <label>Group name <input name="name" required placeholder="e.g. Developers, Class 10-A"></label>
+      <button type="submit">Create group</button>
+      <p class="err" id="createGroupErr"></p>
+    </form>
+    <div id="groups"></div>
+  </section>
 </main>
 </section>
 <div id="toast" role="status"></div>

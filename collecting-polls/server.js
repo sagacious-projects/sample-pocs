@@ -1,5 +1,5 @@
-// Poll app — zero-dependency Node server.
-// Data is stored in data/polls.json (swap for a real DB for production).
+// Collecting Forms — zero-dependency Node server. (Repo/URL keep the
+// collecting-polls name; polls were merged into forms, see migrate().)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -45,17 +45,50 @@ function save(db) {
   fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
 }
 let db = load();
-db.users ||= []; db.sessions ||= {}; db.forms ||= [];
+db.users ||= []; db.sessions ||= {}; db.forms ||= []; db.polls ||= []; db.groups ||= [];
+// Merge polls into forms: a poll is a form with one radio question.
+// Idempotent; runs on every load until polls is empty, then saved.
+function migrate() {
+  db.users ||= []; db.sessions ||= {}; db.forms ||= []; db.polls ||= []; db.groups ||= [];
+  if (!db.polls.length) return false;
+  for (const poll of db.polls) {
+    if (db.forms.some(f => f.id === poll.id)) continue;
+    db.forms.push({
+      id: poll.id, title: poll.title, description: poll.description || '',
+      questions: [{ text: poll.title, type: 'radio', options: poll.options || [] }],
+      targetGroup: poll.targetGroup || 'Everyone', tags: poll.tags || [],
+      createdAt: poll.createdAt, endsAt: poll.endsAt,
+      ownerId: poll.ownerId, ownerName: poll.ownerName, ownerEmail: poll.ownerEmail,
+      voterMode: poll.voterMode || 'open', showStats: poll.showStats !== false,
+      questionsPerPage: 0, version: poll.version || 1, history: poll.history || [],
+      groupIds: [], invited: [], restrictToInvited: false,
+      responses: (poll.votes || []).map(v => ({
+        answers: [v.option], voterId: v.voterId, voterName: v.voterName || null,
+        voterEmail: v.voterEmail || null, verified: !!v.verified,
+        version: v.version || poll.version || 1,
+        responseVersion: v.responseVersion || 1,
+        history: (v.history || []).map(h => ({ answers: [h.option],
+          responseVersion: h.responseVersion || 1, formVersion: h.formVersion || 1, at: h.at })),
+        at: v.at,
+      })),
+    });
+  }
+  const n = db.polls.length;
+  db.polls = [];
+  console.log('Migration: merged', n, 'poll(s) into forms');
+  return true;
+}
+if (migrate()) save(db);
 async function initDb() {
   if (!DATABASE_URL) { console.log('Storage: local JSON file'); return; }
   await neonQuery('CREATE TABLE IF NOT EXISTS app_state (id int PRIMARY KEY, data jsonb NOT NULL)');
   const res = await neonQuery('SELECT data FROM app_state WHERE id = 1');
   const row = res.rows?.[0];
   if (row?.data) { db = row.data; }
-  db.users ||= []; db.sessions ||= {}; db.forms ||= []; db.polls ||= [];
-  console.log('Storage: Neon Postgres,', db.polls.length, 'polls,', db.forms.length, 'forms loaded');
+  if (migrate()) save(db);
+  console.log('Storage: Neon Postgres,', db.forms.length, 'forms,', db.groups.length, 'groups loaded');
 }
-// --- Mailer: email each response to the poll creator via Gmail API ---
+// --- Mailer: email each response to the form creator via Gmail API ---
 // Env: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
 // (OAuth for sagacious.projects@gmail.com with gmail.send scope).
 // Without them, messages are queued to data/outbox.json instead of sent.
@@ -108,7 +141,7 @@ async function verifyGoogleToken(credential) {
   const info = await r.json();
   if (GOOGLE_CLIENT_ID && info.aud !== GOOGLE_CLIENT_ID) return null;
   if (!info.sub || !info.name) return null;
-  // Keep name + email (email is where poll responses are sent to the creator),
+  // Keep name + email (email is where form responses are sent to the creator),
   // plus Google's subject id to recognise returning users.
   return { sub: info.sub, name: info.name, email: info.email || null };
 }
@@ -152,25 +185,6 @@ const stripHtml = (html) => String(html || '')
   .replace(/<li>/gi, '\n- ').replace(/<br\/?>|<\/p>|<\/div>/gi, '\n')
   .replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&amp;/g, '&').trim();
 const isOpen = (p) => Date.now() < new Date(p.endsAt).getTime();
-function publicPoll(p, req) {
-  const u = req ? sessionUser(req) : null;
-  const u0 = req ? sessionUser(req) : null;
-  const canSeeStats = p.showStats !== false || (u0 && p.ownerId === u0.id) || !isOpen(p);
-  const counts = canSeeStats
-    ? p.options.map((_, i) => p.votes.filter(v => v.option === i).length)
-    : p.options.map(() => null);
-  return {
-    id: p.id, title: p.title, description: p.description,
-    options: p.options, targetGroup: p.targetGroup, tags: p.tags,
-    createdAt: p.createdAt, endsAt: p.endsAt, open: isOpen(p),
-    totalVotes: canSeeStats ? p.votes.length : null, counts, ownerName: p.ownerName || null,
-    voterMode: p.voterMode || 'open', isOwner: !!(u && (p.ownerId === u.id || (p.ownerEmail && u.email && p.ownerEmail.toLowerCase() === u.email.toLowerCase()))),
-    showStats: p.showStats !== false, version: p.version || 1,
-    participated: !!(u && p.votes.some(v => (v.voterEmail && u.email && v.voterEmail.toLowerCase() === u.email.toLowerCase()))),
-    myVote: u ? (p.votes.find(v => v.voterEmail && u.email && v.voterEmail.toLowerCase() === u.email.toLowerCase())?.option ?? null) : null,
-  };
-}
-
 const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -237,184 +251,69 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/mailtest' && req.method === 'POST') {
     const u = sessionUser(req);
     if (!u) return send(res, 401, { error: 'Sign in first' });
-    const result = await sendMail(u.email, 'Collecting Polls test email',
-      'This is a test from Collecting Polls. Response emails are working.\n\n— Collecting Polls');
+    const result = await sendMail(u.email, 'Collecting Forms test email',
+      'This is a test from Collecting Forms. Response emails are working.\n\n— Collecting Forms');
     return send(res, 200, result);
   }
+  // Polls merged into forms; old API kept as empty stub for compat.
   if (parts[0] === 'api' && parts[1] === 'polls') {
-    if (req.method === 'GET' && parts.length === 2) {
-      let polls = db.polls.map(p => publicPoll(p, req));
-      const group = url.searchParams.get('group');
-      const status = url.searchParams.get('status'); // open | closed
-      if (group) polls = polls.filter(p => p.targetGroup.toLowerCase().includes(group.toLowerCase()));
-      if (status === 'open') polls = polls.filter(p => p.open);
-      if (status === 'closed') polls = polls.filter(p => !p.open);
-      if (url.searchParams.get('mine') === '1') {
-        const u = sessionUser(req);
-        const mine = new Set(db.polls.filter(p => u && p.ownerId === u.id).map(p => p.id));
-        polls = polls.filter(p => mine.has(p.id));
-      }
-      return send(res, 200, polls.reverse());
-    }
-
-    if (req.method === 'POST' && parts.length === 2) {
-      const user = sessionUser(req);
-      if (!user) return send(res, 401, { error: 'Sign in with Google to create a poll' });
-      const b = await readBody(req);
-      const options = (b.options || []).map(s => String(s).trim()).filter(Boolean);
-      if (!b.title?.trim()) return send(res, 400, { error: 'Title is required' });
-      if (options.length < 2) return send(res, 400, { error: 'At least 2 options are required' });
-
-      // Duration: preset days (1–10), custom hours, or explicit end datetime.
-      let endsAt;
-      if (b.endsAt) endsAt = new Date(b.endsAt);
-      else if (b.customHours) endsAt = new Date(Date.now() + Number(b.customHours) * 3600e3);
-      else {
-        const days = Math.min(10, Math.max(1, Number(b.durationDays) || 1));
-        endsAt = new Date(Date.now() + days * 86400e3);
-      }
-      if (isNaN(endsAt) || endsAt <= new Date()) return send(res, 400, { error: 'End time must be in the future' });
-
-      const poll = {
-        id: crypto.randomUUID().slice(0, 8),
-        title: b.title.trim(),
-        description: (b.description || '').trim(),
-        options,
-        targetGroup: (b.targetGroup || 'Everyone').trim(),
-        tags: (b.tags || []).map(s => String(s).trim()).filter(Boolean),
-        createdAt: new Date().toISOString(),
-        endsAt: endsAt.toISOString(),
-        votes: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
-        voterMode: b.voterMode === 'google' ? 'google' : 'open',
-        showStats: b.showStats !== false, version: 1,
-      };
-      db.polls.push(poll); save(db);
-      return send(res, 201, publicPoll(poll, req));
-    }
-
-    const poll = db.polls.find(p => p.id === parts[2]);
-    if (!poll) return send(res, 404, { error: 'Poll not found' });
-
-    if (req.method === 'GET' && parts.length === 3) return send(res, 200, publicPoll(poll, req));
-
-    if (req.method === 'PUT' && parts.length === 3) {
-      const user = sessionUser(req);
-      if (!user || (poll.ownerId !== user.id && poll.ownerEmail?.toLowerCase() !== user.email?.toLowerCase())) return send(res, 403, { error: 'Only the creator can edit this poll' });
-      const b = await readBody(req);
-      const options = (b.options || []).map(s => String(s).trim()).filter(Boolean);
-      if (!b.title?.trim()) return send(res, 400, { error: 'Title is required' });
-      if (options.length < 2) return send(res, 400, { error: 'At least 2 options are required' });
-      poll.history = poll.history || [];
-      poll.history.push({ version: poll.version || 1, title: poll.title, options: poll.options,
-        endsAt: poll.endsAt, at: new Date().toISOString() });
-      poll.title = b.title.trim(); poll.description = (b.description || '').trim();
-      poll.options = options;
-      if (b.endsAt) poll.endsAt = new Date(b.endsAt).toISOString();
-      poll.voterMode = b.voterMode === 'google' ? 'google' : 'open';
-      poll.showStats = b.showStats !== false;
-      poll.version = (poll.version || 1) + 1;
-      save(db);
-      return send(res, 200, publicPoll(poll, req));
-    }
-    if (req.method === 'POST' && parts[3] === 'duplicate') {
-      const user = sessionUser(req);
-      if (!user || (poll.ownerId !== user.id && poll.ownerEmail?.toLowerCase() !== user.email?.toLowerCase()))
-        return send(res, 403, { error: 'Only the creator can duplicate' });
-      const copy = { ...poll, id: crypto.randomBytes(4).toString('hex'),
-        title: poll.title + ' (copy)', votes: [], version: 1, history: [],
-        createdAt: new Date().toISOString(),
-        endsAt: new Date(Date.now() + 7 * 864e5).toISOString() };
-      db.polls.push(copy); save(db);
-      return send(res, 201, publicPoll(copy, req));
-    }
-    if (req.method === 'POST' && parts[3] === 'close') {
-      const user = sessionUser(req);
-      if (!user || (poll.ownerId !== user.id && poll.ownerEmail?.toLowerCase() !== user.email?.toLowerCase()))
-        return send(res, 403, { error: 'Only the creator can close' });
-      poll.endsAt = new Date().toISOString(); save(db);
-      return send(res, 200, publicPoll(poll, req));
-    }
-    if (req.method === 'POST' && parts[3] === 'vote') {
-      if (!isOpen(poll)) return send(res, 400, { error: 'This poll has closed' });
-      const b = await readBody(req);
-      const option = Number(b.option);
-      if (!(option >= 0 && option < poll.options.length)) return send(res, 400, { error: 'Invalid option' });
-      const voterId = String(b.voterId || '').slice(0, 64);
-      if (!voterId) return send(res, 400, { error: 'voterId required' });
-      const user = sessionUser(req);
-      // Creator can never vote on their own poll.
-      if (user && poll.ownerId === user.id)
-        return send(res, 403, { error: 'You created this poll — share its link instead of voting.' });
-      // Voter identity per creator's setting.
-      let voterName = null, voterEmail = null, verified = false;
-      if (poll.voterMode === 'google') {
-        if (!user) return send(res, 401, { error: 'This poll requires Google sign-in to vote.' });
-        voterName = user.name; voterEmail = user.email; verified = true;
-      } else if (b.identityChoice === 'account') {
-        if (!user) return send(res, 401, { error: 'Sign in first, or choose anonymous/email.' });
-        voterName = user.name; voterEmail = user.email; verified = true;
-      } else if (b.identityChoice === 'anonymous') {
-        // explicitly anonymous — no identity recorded
-      } else if (b.voterEmail) {
-        voterEmail = String(b.voterEmail).trim().toLowerCase();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(voterEmail))
-          return send(res, 400, { error: 'Please enter a valid email, or vote anonymously.' });
-      }
-      const existingVote = poll.votes.find(v => (voterEmail && v.voterEmail === voterEmail) ||
-        (b.edit && v.voterId === voterId));
-      if (existingVote && !b.edit)
-        return send(res, 409, { error: 'You already voted — use Edit response to change it' });
-      if (existingVote && b.edit) {
-        existingVote.history = existingVote.history || [];
-        existingVote.history.push({ option: existingVote.option,
-          responseVersion: existingVote.responseVersion || 1,
-          formVersion: existingVote.version || 1, at: existingVote.at });
-        existingVote.option = option;
-        existingVote.responseVersion = (existingVote.responseVersion || 1) + 1;
-        existingVote.version = poll.version || 1;
-        existingVote.at = new Date().toISOString();
-        save(db);
-        sendMail(poll.ownerEmail, `Vote updated (response v${existingVote.responseVersion}): ${poll.title}`,
-          `${voterName || voterEmail || 'A voter'} changed their vote on "${poll.title}" ` +
-          `(poll version ${poll.version || 1}, response version ${existingVote.responseVersion}).\n` +
-          `New answer: ${poll.options[option]}\n\n— Collecting Polls`).catch(() => {});
-        return send(res, 200, publicPoll(poll, req));
-      }
-      poll.votes.push({
-        option, voterId, voterName, voterEmail, verified, version: poll.version || 1, responseVersion: 1, history: [],
-        segment: { ageGroup: b.ageGroup || null, location: b.location || null },
-        at: new Date().toISOString(),
-      });
-      save(db);
-      const pub = publicPoll(poll, req);
-      // Email the response to the poll creator immediately — no database needed.
-      sendMail(poll.ownerEmail,
-        `New response: ${poll.title}`,
-        `Someone just responded to your poll "${poll.title}" (version ${poll.version || 1}).\n\n` +
-        `Voter: ${voterName || 'Anonymous'}${voterEmail ? ' <' + voterEmail + '>' : ''}${verified ? ' (Google verified)' : voterEmail ? ' (email entered manually)' : ''}\n` +
-        `Their answer: ${poll.options[option]}\n\nCurrent results (${pub.totalVotes} votes):\n` +
-        poll.options.map((o, i) => `- ${o}: ${pub.counts[i]} (${pub.totalVotes ? Math.round(pub.counts[i]/pub.totalVotes*100) : 0}%)`).join('\n') +
-        `\n\nPoll ends: ${new Date(poll.endsAt).toLocaleString()}\n\n— Collecting Polls (sample POC, testing/draft)`)
-        .catch(e => console.error('sendMail error', e));
-      return send(res, 200, pub);
-    }
-
-    if (req.method === 'GET' && parts[3] === 'export.csv') {
-      const user = sessionUser(req);
-      if (!user || (poll.ownerId !== user.id && poll.ownerEmail?.toLowerCase() !== user.email?.toLowerCase()))
-        return send(res, 403, { error: 'Only the poll creator can export votes' });
-      const rows = [['option', 'votes', 'percent']];
-      const voterRows = [['voter_name','voter_email','verified','answer','at'],
-        ...poll.votes.map(v => [v.voterName||'Anonymous', v.voterEmail||'', v.verified?'google':'', poll.options[v.option], v.at])];
-      const pub = publicPoll(poll);
-      poll.options.forEach((o, i) => rows.push([
-        `"${o.replace(/"/g, '""')}"`, pub.counts[i],
-        pub.totalVotes ? Math.round(pub.counts[i] / pub.totalVotes * 100) : 0,
-      ]));
-      return send(res, 200, [...rows, [], ...voterRows].map(r => r.join(',')).join('\n'), 'text/csv');
-    }
+    if (req.method === 'GET' && parts.length === 2) return send(res, 200, []);
+    return send(res, 404, { error: 'Polls are now forms — use /api/forms' });
   }
 
+  // ---- Groups (creator-managed audiences) ----
+  if (parts[0] === 'api' && parts[1] === 'groups') {
+    const user = sessionUser(req);
+    if (!user) return send(res, 401, { error: 'Sign in with Google to manage groups' });
+    const cleanMembers = (arr) => {
+      const seen = new Set(), out = [];
+      for (const m of arr || []) {
+        const email = String(m?.email || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || seen.has(email)) continue;
+        seen.add(email);
+        out.push({ name: String(m?.name || '').trim().slice(0, 120), email });
+      }
+      return out.slice(0, 1000);
+    };
+    const pubGroup = (g) => ({ id: g.id, name: g.name, members: g.members || [] });
+    if (req.method === 'GET' && parts.length === 2)
+      return send(res, 200, db.groups.filter(g => g.ownerId === user.id).map(pubGroup));
+    if (req.method === 'POST' && parts.length === 2) {
+      const b = await readBody(req);
+      if (!b.name?.trim()) return send(res, 400, { error: 'Group name is required' });
+      const group = { id: crypto.randomBytes(4).toString('hex'),
+        name: b.name.trim().slice(0, 120), ownerId: user.id, ownerEmail: user.email,
+        members: cleanMembers(b.members), createdAt: new Date().toISOString() };
+      db.groups.push(group); save(db);
+      return send(res, 201, pubGroup(group));
+    }
+    const group = db.groups.find(g => g.id === parts[2] && g.ownerId === user.id);
+    if (!group) return send(res, 404, { error: 'Group not found' });
+    if (req.method === 'PUT' && parts.length === 3) {
+      const b = await readBody(req);
+      if (b.name?.trim()) group.name = b.name.trim().slice(0, 120);
+      if (Array.isArray(b.members)) group.members = cleanMembers(b.members);
+      save(db);
+      return send(res, 200, pubGroup(group));
+    }
+    if (req.method === 'DELETE' && parts.length === 3) {
+      db.groups = db.groups.filter(g => g.id !== group.id); save(db);
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && parts[3] === 'import') {
+      const b = await readBody(req);
+      const rows = String(b.csv || '').split(/\r?\n/).map(line => {
+        const cells = line.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+        if (cells.length >= 2) return { name: cells[0], email: cells[1] };
+        return { name: '', email: cells[0] };
+      }).filter(m => m.email && !/^email$/i.test(m.email));
+      const before = (group.members || []).length;
+      group.members = cleanMembers([...(group.members || []), ...rows]);
+      save(db);
+      return send(res, 200, { ...pubGroup(group), added: group.members.length - before });
+    }
+    return send(res, 404, { error: 'Not found' });
+  }
 
   if (parts[0] === 'api' && parts[1] === 'forms') {
     const publicForm = (f, req) => {
@@ -426,18 +325,38 @@ const server = http.createServer(async (req, res) => {
         createdAt: f.createdAt, endsAt: f.endsAt, open: isOpen(f),
         totalResponses: f.responses.length, ownerName: f.ownerName || null,
         voterMode: f.voterMode || 'open', isOwner, questionsPerPage: f.questionsPerPage || 0, version: f.version || 1,
+        showStats: f.showStats !== false, restrictToInvited: !!f.restrictToInvited,
+        groupIds: isOwner ? (f.groupIds || []) : undefined,
+        invited: isOwner ? (f.invited || []) : undefined,
     participated: !!(u && f.responses.some(r => (r.voterEmail && u.email && r.voterEmail.toLowerCase() === u.email.toLowerCase()))),
     myAnswers: u ? (f.responses.find(r => r.voterEmail && u.email && r.voterEmail.toLowerCase() === u.email.toLowerCase())?.answers ?? null) : null,
         // Radio tallies are public; free-text answers only for the owner.
-        tallies: f.questions.map((q, qi) => q.type === 'radio'
+        tallies: f.questions.map((q, qi) => (f.questions.length === 1 && q.type === 'radio' &&
+            f.showStats === false && !isOwner && isOpen(f)) ? q.options.map(() => null)
+          : q.type === 'radio'
           ? q.options.map((_, oi) => f.responses.filter(r => r.answers[qi] === oi).length)
           : q.type === 'checkbox'
           ? q.options.map((_, oi) => f.responses.filter(r => Array.isArray(r.answers[qi]) && r.answers[qi].includes(oi)).length)
           : null),
         responses: isOwner ? f.responses.map(r => ({
           voterName: r.voterName, voterEmail: r.voterEmail, verified: r.verified,
-          answers: r.answers, at: r.at })) : undefined,
+          answers: r.answers, at: r.at, version: r.version || 1,
+          responseVersion: r.responseVersion || 1 })) : undefined,
       };
+    };
+    const audience = (user, b) => {
+      const groupIds = Array.isArray(b.groupIds) ? b.groupIds.map(String) : [];
+      const owned = db.groups.filter(g => g.ownerId === user.id && groupIds.includes(g.id));
+      const seen = new Set(), invited = [];
+      for (const g of owned) for (const m of g.members || []) {
+        if (seen.has(m.email)) continue;
+        seen.add(m.email); invited.push({ name: m.name || '', email: m.email });
+      }
+      return { groupIds: owned.map(g => g.id), invited };
+    };
+    const formLink = (req, id) => {
+      const host = req.headers.host || 'collecting-polls.onrender.com';
+      return `${/^(localhost|127\.)/.test(host) ? 'http' : 'https'}://${host}/?form=${id}`;
     };
     if (req.method === 'GET' && parts.length === 2) {
       let forms = db.forms.map(f => publicForm(f, req));
@@ -471,8 +390,16 @@ const server = http.createServer(async (req, res) => {
         responses: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
         voterMode: b.voterMode === 'google' ? 'google' : 'open',
         questionsPerPage: [1,2,3,4,5].includes(Number(b.questionsPerPage)) ? Number(b.questionsPerPage) : 0, version: 1,
+        showStats: b.showStats !== false, restrictToInvited: !!b.restrictToInvited,
+        ...audience(user, b),
       };
       db.forms.push(form); save(db);
+      for (const m of form.invited)
+        sendMail(m.email, `You're invited: ${form.title}`,
+          `Hi${m.name ? ' ' + m.name : ''},\n\n${user.name} invited you to fill the form "${form.title}".\n\n` +
+          `Open it here: ${formLink(req, form.id)}\n` +
+          `Please respond by ${new Date(form.endsAt).toLocaleString()}.\n\n— Collecting Forms`)
+          .catch(e => console.error('sendMail error', e));
       return send(res, 201, publicForm(form, req));
     }
     const form = db.forms.find(f => f.id === parts[2]);
@@ -497,6 +424,9 @@ const server = http.createServer(async (req, res) => {
       if (b.endsAt) form.endsAt = new Date(b.endsAt).toISOString();
       form.voterMode = b.voterMode === 'google' ? 'google' : 'open';
       form.questionsPerPage = [1,2,3,4,5].includes(Number(b.questionsPerPage)) ? Number(b.questionsPerPage) : 0;
+      form.showStats = b.showStats !== false;
+      form.restrictToInvited = !!b.restrictToInvited;
+      if (Array.isArray(b.groupIds)) Object.assign(form, audience(user, b));
       form.version = (form.version || 1) + 1;
       save(db);
       return send(res, 200, publicForm(form, req));
@@ -519,12 +449,31 @@ const server = http.createServer(async (req, res) => {
       form.endsAt = new Date().toISOString(); save(db);
       return send(res, 200, publicForm(form, req));
     }
+    if (req.method === 'POST' && parts[3] === 'remind') {
+      const user = sessionUser(req);
+      if (!user || (form.ownerId !== user.id && form.ownerEmail?.toLowerCase() !== user.email?.toLowerCase()))
+        return send(res, 403, { error: 'Only the creator can send reminders' });
+      const responded = new Set(form.responses.map(r => (r.voterEmail || '').toLowerCase()));
+      const pending = (form.invited || []).filter(m => !responded.has(m.email.toLowerCase()));
+      for (const m of pending)
+        sendMail(m.email, `Reminder: ${form.title}`,
+          `Hi${m.name ? ' ' + m.name : ''},\n\nA gentle reminder to fill the form "${form.title}"` +
+          ` from ${user.name}.\n\nOpen it here: ${formLink(req, form.id)}\n` +
+          `Please respond by ${new Date(form.endsAt).toLocaleString()}.\n\n— Collecting Forms`)
+          .catch(e => console.error('sendMail error', e));
+      return send(res, 200, { reminded: pending.length });
+    }
     if (req.method === 'POST' && parts[3] === 'respond') {
       if (!isOpen(form)) return send(res, 400, { error: 'This form has closed' });
       const b = await readBody(req);
       const user = sessionUser(req);
       if (user && form.ownerId === user.id)
         return send(res, 403, { error: 'You created this form — share its link instead of filling it.' });
+      if (form.restrictToInvited) {
+        if (!user) return send(res, 401, { error: 'This form is for invited people only — sign in with Google.' });
+        if (!(form.invited || []).some(m => m.email.toLowerCase() === (user.email || '').toLowerCase()))
+          return send(res, 403, { error: 'Your email is not on the invited list for this form.' });
+      }
       let voterName = null, voterEmail = null, verified = false;
       if (form.voterMode === 'google') {
         if (!user) return send(res, 401, { error: 'This form requires Google sign-in.' });
@@ -573,7 +522,7 @@ const server = http.createServer(async (req, res) => {
           `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : q.type === 'checkbox' ? answers[i].map(n => q.options[n]).join(', ') : q.type === 'long' ? stripHtml(answers[i]) : (answers[i] || '(blank)')}`).join('\n\n');
         sendMail(form.ownerEmail, `Response updated (response v${existingResp.responseVersion}): ${form.title}`,
           `${voterName || voterEmail || 'A respondent'} updated their response to "${form.title}" ` +
-          `(form version ${form.version || 1}, response version ${existingResp.responseVersion}).\n\n${lines}\n\n— Collecting Polls`).catch(() => {});
+          `(form version ${form.version || 1}, response version ${existingResp.responseVersion}).\n\n${lines}\n\n— Collecting Forms`).catch(() => {});
         return send(res, 200, publicForm(form, req));
       }
       form.responses.push({ answers, voterId, voterName, voterEmail, verified, version: form.version || 1, responseVersion: 1, history: [], at: new Date().toISOString() });
@@ -583,7 +532,7 @@ const server = http.createServer(async (req, res) => {
       sendMail(form.ownerEmail, `New form response: ${form.title}`,
         `Someone just filled your form "${form.title}" (version ${form.version || 1}).\n\n` +
         `Respondent: ${voterName || 'Anonymous'}${voterEmail ? ' <' + voterEmail + '>' : ''}${verified ? ' (Google verified)' : voterEmail ? ' (email entered manually)' : ''}\n\n${lines}\n\n` +
-        `Total responses so far: ${form.responses.length}\nForm ends: ${new Date(form.endsAt).toLocaleString()}\n\n— Collecting Polls`)
+        `Total responses so far: ${form.responses.length}\nForm ends: ${new Date(form.endsAt).toLocaleString()}\n\n— Collecting Forms`)
         .catch(e => console.error('sendMail error', e));
       return send(res, 200, publicForm(form, req));
     }
@@ -608,4 +557,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 initDb().catch(e => console.error('DB init failed:', e.message))
-  .finally(() => server.listen(PORT, () => console.log(`Poll app running on http://localhost:${PORT}`)));
+  .finally(() => server.listen(PORT, () => console.log(`Collecting Forms running on http://localhost:${PORT}`)));

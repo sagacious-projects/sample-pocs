@@ -163,3 +163,18 @@ button.ghost:hover{transform:none;box-shadow:none;text-decoration:underline}
 
 .googlehere{display:flex;align-items:center;gap:12px;width:100%}
 .googlehere span{color:#aaa;font-size:13px}
+
+.headbtns{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.groupbox{border:1px solid #eee;border-radius:14px;padding:16px;margin:12px 0;background:#fcfcfc}
+.groupbox h4{margin:0 0 10px}
+.members{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px;font-size:14px;color:#444}
+.addMember{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.addMember input{flex:1;min-width:140px;margin:0}
+.csvlabel{font-size:13px;color:#666}
+.csvlabel input{width:auto}
+.invitedbox{border:1px solid #e0e7ff;background:#f5f5ff;border-radius:14px;padding:14px 16px;margin:16px 0}
+.invitedbox h4{margin:0 0 8px}
+.invitedbox p{margin:6px 0;font-size:14px}
+.radioresult{cursor:pointer}
+.radioresult input{width:auto;margin:0 6px 0 0;accent-color:#4f46e5}
+.small{color:#999;font-size:13px}
