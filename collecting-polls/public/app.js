@@ -470,3 +470,15 @@ document.querySelectorAll('[data-picker]').forEach(picker => {
   timeEl.onchange = commit;
   document.addEventListener('click', e => { if (!picker.contains(e.target)) cal.hidden = true; });
 });
+
+// Rotating headline word
+(() => {
+  const el = document.querySelector('#rotator');
+  if (!el) return;
+  const words = ['anyone', 'residents', 'students', 'your team', 'friends'];
+  let i = 0;
+  setInterval(() => {
+    el.classList.add('swap');
+    setTimeout(() => { i = (i + 1) % words.length; el.textContent = words[i]; el.classList.remove('swap'); }, 350);
+  }, 2600);
+})();
