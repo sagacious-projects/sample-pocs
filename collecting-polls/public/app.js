@@ -30,8 +30,7 @@ $('#create').onsubmit = async (e) => {
   const r = await fetch('/api/polls', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
   const data = await r.json();
   if (!r.ok) { $('#createErr').textContent = data.error; return; }
-  e.target.reset(); load();
-};
+  e.target.reset(); };
 
 async function vote(id, option) {
   const r = await fetch(`/api/polls/${id}/vote`, {
@@ -54,7 +53,8 @@ function timeLeft(endsAt) {
 async function load() {
   const q = new URLSearchParams();
   if ($('#filterGroup').value) q.set('group', $('#filterGroup').value);
-  if ($('#filterStatus').value) q.set('status', $('#filterStatus').value);
+  const st = $('#filterStatus').value;
+  if (st === 'mine') q.set('mine', '1'); else if (st) q.set('status', st);
   const polls = await (await fetch('/api/polls?' + q)).json();
   $('#polls').innerHTML = polls.length ? '' : '<p>No polls yet — create the first one above.</p>';
   for (const p of polls) {
@@ -64,7 +64,7 @@ async function load() {
     div.innerHTML = `
       <h3></h3>
       <div class="meta"><span class="badge ${p.open ? '' : 'closed'}">${p.open ? timeLeft(p.endsAt) : 'Closed'}</span>
-      🎯 <b class="grp"></b> · ${p.totalVotes} votes · ends ${new Date(p.endsAt).toLocaleString()}</div>
+      🎯 <b class="grp"></b> · by ${p.ownerName || 'unknown'} · ${p.totalVotes} votes · ends ${new Date(p.endsAt).toLocaleString()}</div>
       <p class="desc"></p><div class="opts"></div>
       <a href="/api/polls/${p.id}/export.csv">Export CSV</a>`;
     div.querySelector('h3').textContent = p.title;
@@ -88,4 +88,41 @@ async function load() {
 }
 $('#filterGroup').oninput = load;
 $('#filterStatus').onchange = load;
-load();
+
+// --- Google sign-in gate ---
+async function initAuth() {
+  const me = await (await fetch('/api/me')).json();
+  if (me) return showApp(me.name);
+  const { googleClientId } = await (await fetch('/api/config')).json();
+  if (!googleClientId) {
+    document.querySelector('#authErr').textContent =
+      'Google sign-in is not configured yet: set GOOGLE_CLIENT_ID on the server (see README).';
+    return;
+  }
+  const render = () => {
+    google.accounts.id.initialize({ client_id: googleClientId, callback: onGoogle });
+    google.accounts.id.renderButton(document.querySelector('#googleBtn'),
+      { theme: 'outline', size: 'large', text: 'continue_with', width: 300 });
+  };
+  if (window.google?.accounts) render();
+  else window.addEventListener('load', render);
+}
+async function onGoogle(resp) {
+  const r = await fetch('/api/auth/google', { method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ credential: resp.credential }) });
+  const data = await r.json();
+  if (!r.ok) { document.querySelector('#authErr').textContent = data.error; return; }
+  showApp(data.name);
+}
+function showApp(name) {
+  document.querySelector('#landing').hidden = true;
+  document.querySelector('#app').hidden = false;
+  document.querySelector('#whoami').textContent = 'Hi, ' + name;
+  load();
+}
+document.querySelector('#logout').onclick = async () => {
+  await fetch('/api/auth/logout', { method: 'POST' });
+  location.reload();
+};
+initAuth();

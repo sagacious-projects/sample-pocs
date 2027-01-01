@@ -3,13 +3,51 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Polls</title>
+<title>Collecting Polls — Sample POC</title>
 <link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-<header><h1>📊 Polls</h1><p>Create a poll, pick your target group, gather responses.</p>
-<p class="draft">⚠️ Testing / draft application — sample POC only. Data is stored in a local JSON file with no database or persistent storage, and may reset at any time.</p></header>
+<!-- Landing / welcome view (shown when signed out) -->
+<section id="landing">
+  <div class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">Sample POC · Testing / draft application</p>
+      <h1>Ask the right people.<br><span class="accent">Collect real answers.</span></h1>
+      <p class="sub">Create a poll for your target group, set it live for 1–10 days
+      or a custom time, share it, and watch responses come in.</p>
+      <ul class="features">
+        <li>🎯 Target groups &amp; tags</li>
+        <li>⏱️ 1–10 day or custom durations</li>
+        <li>📊 Live results &amp; CSV export</li>
+      </ul>
+      <div class="demo-card" aria-hidden="true">
+        <p class="demo-q">Which EV charger should our community install?</p>
+        <div class="demo-bar"><span style="width:62%"></span><em>Fast charger · 62%</em></div>
+        <div class="demo-bar"><span style="width:38%"></span><em>Slow charger · 38%</em></div>
+      </div>
+      <p class="draft">⚠️ Testing / draft application — sample POC only. Data is stored in a local JSON file with no database or persistent storage, and may reset at any time.</p>
+    </div>
+    <aside class="signin-card">
+      <h2>Welcome 👋</h2>
+      <p>Sign in with your Google account to create and manage your polls.
+      We only read your <b>name</b> — nothing else.</p>
+      <div id="googleBtn"></div>
+      <p class="err" id="authErr"></p>
+      <p class="small">New here? Signing in creates your account automatically.
+      Returning? Same button logs you back in.</p>
+    </aside>
+  </div>
+</section>
 
+<!-- App view (shown when signed in) -->
+<section id="app" hidden>
+<header>
+  <div class="headrow"><h1>📊 Collecting Polls</h1>
+    <div><span id="whoami"></span> <button id="logout" class="ghost light">Log out</button></div>
+  </div>
+  <p class="draft">⚠️ Testing / draft application — sample POC only. JSON-file storage, no database; data may reset.</p>
+</header>
 <main>
   <section class="card">
     <h2>Create a poll</h2>
@@ -38,15 +76,15 @@
       <p class="err" id="createErr"></p>
     </form>
   </section>
-
   <section>
     <div class="filters">
       <input id="filterGroup" placeholder="Filter by target group…">
-      <select id="filterStatus"><option value="">All</option><option value="open">Open</option><option value="closed">Closed</option></select>
+      <select id="filterStatus"><option value="">All polls</option><option value="open">Open</option><option value="closed">Closed</option><option value="mine">My polls</option></select>
     </div>
     <div id="polls"></div>
   </section>
 </main>
+</section>
 <script src="app.js"></script>
 </body>
 </html>

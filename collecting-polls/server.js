@@ -6,18 +6,38 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const SESSION_SECRET = process.env.SESSION_SECRET || 'dev-only-change-me';
 const DATA_FILE = path.join(__dirname, 'data', 'polls.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 function load() {
   try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); }
-  catch { return { polls: [] }; }
+  catch { return { polls: [], users: [], sessions: {} }; }
 }
 function save(db) {
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
   fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
 }
 let db = load();
+db.users ||= []; db.sessions ||= {};
+// --- Auth helpers (Google Sign-In, name only) ---
+function sessionUser(req) {
+  const cookie = req.headers.cookie || '';
+  const m = cookie.match(/session=([a-f0-9]+)/);
+  if (!m) return null;
+  const userId = db.sessions[m[1]];
+  return db.users.find(u => u.id === userId) || null;
+}
+async function verifyGoogleToken(credential) {
+  const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential));
+  if (!r.ok) return null;
+  const info = await r.json();
+  if (GOOGLE_CLIENT_ID && info.aud !== GOOGLE_CLIENT_ID) return null;
+  if (!info.sub || !info.name) return null;
+  // We only keep the name (and Google's subject id to recognise returning users).
+  return { sub: info.sub, name: info.name };
+}
 
 const isOpen = (p) => Date.now() < new Date(p.endsAt).getTime();
 function publicPoll(p) {
@@ -26,7 +46,7 @@ function publicPoll(p) {
     id: p.id, title: p.title, description: p.description,
     options: p.options, targetGroup: p.targetGroup, tags: p.tags,
     createdAt: p.createdAt, endsAt: p.endsAt, open: isOpen(p),
-    totalVotes: p.votes.length, counts,
+    totalVotes: p.votes.length, counts, ownerName: p.ownerName || null,
   };
 }
 
@@ -49,6 +69,30 @@ const server = http.createServer(async (req, res) => {
   const parts = url.pathname.split('/').filter(Boolean);
 
   // ---- API ----
+  if (url.pathname === '/api/config') return send(res, 200, { googleClientId: GOOGLE_CLIENT_ID || null });
+  if (url.pathname === '/api/me') {
+    const u = sessionUser(req);
+    return send(res, 200, u ? { name: u.name } : null);
+  }
+  if (url.pathname === '/api/auth/google' && req.method === 'POST') {
+    const b = await readBody(req);
+    const profile = b.credential ? await verifyGoogleToken(b.credential) : null;
+    if (!profile) return send(res, 401, { error: 'Google sign-in could not be verified' });
+    let user = db.users.find(u => u.sub === profile.sub);
+    if (!user) { user = { id: crypto.randomUUID(), sub: profile.sub, name: profile.name, createdAt: new Date().toISOString() }; db.users.push(user); }
+    else user.name = profile.name;
+    const token = crypto.randomBytes(24).toString('hex');
+    db.sessions[token] = user.id; save(db);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${30*86400}` });
+    return res.end(JSON.stringify({ name: user.name }));
+  }
+  if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
+    const m = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
+    if (m) delete db.sessions[m[1]];
+    save(db);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'session=; HttpOnly; Path=/; Max-Age=0' });
+    return res.end(JSON.stringify({ ok: true }));
+  }
   if (parts[0] === 'api' && parts[1] === 'polls') {
     if (req.method === 'GET' && parts.length === 2) {
       let polls = db.polls.map(publicPoll);
@@ -57,10 +101,17 @@ const server = http.createServer(async (req, res) => {
       if (group) polls = polls.filter(p => p.targetGroup.toLowerCase().includes(group.toLowerCase()));
       if (status === 'open') polls = polls.filter(p => p.open);
       if (status === 'closed') polls = polls.filter(p => !p.open);
+      if (url.searchParams.get('mine') === '1') {
+        const u = sessionUser(req);
+        const mine = new Set(db.polls.filter(p => u && p.ownerId === u.id).map(p => p.id));
+        polls = polls.filter(p => mine.has(p.id));
+      }
       return send(res, 200, polls.reverse());
     }
 
     if (req.method === 'POST' && parts.length === 2) {
+      const user = sessionUser(req);
+      if (!user) return send(res, 401, { error: 'Sign in with Google to create a poll' });
       const b = await readBody(req);
       const options = (b.options || []).map(s => String(s).trim()).filter(Boolean);
       if (!b.title?.trim()) return send(res, 400, { error: 'Title is required' });
@@ -85,7 +136,7 @@ const server = http.createServer(async (req, res) => {
         tags: (b.tags || []).map(s => String(s).trim()).filter(Boolean),
         createdAt: new Date().toISOString(),
         endsAt: endsAt.toISOString(),
-        votes: [],
+        votes: [], ownerId: user.id, ownerName: user.name,
       };
       db.polls.push(poll); save(db);
       return send(res, 201, publicPoll(poll));

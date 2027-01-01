@@ -11,6 +11,19 @@ Create polls, target them at a group, collect votes, export results.
 - Optional respondent segment (age group, location) for data gathering
 - CSV export per poll: `GET /api/polls/:id/export.csv`
 
+## Login (Google)
+Users sign in with their Google account (like "Continue with Google" on
+GitHub). Only their **name** is read and stored (plus Google's subject id
+to recognise returning users); first sign-in creates the account.
+Only signed-in users can create polls; anyone with the link can vote.
+Signed-out visitors see a welcome/landing page with the sign-in card.
+
+Setup (one-time, in Google Cloud Console with the project owner's account):
+1. APIs & Services -> Credentials -> Create OAuth client ID -> Web application
+2. Authorised JavaScript origins: your deployed origin
+   (e.g. `https://your-app.onrender.com`, and `http://localhost:3000` for local)
+3. Set env `GOOGLE_CLIENT_ID=<client id>` on the server (see .env.example)
+
 ## Run locally
 ```bash
 node server.js        # http://localhost:3000
