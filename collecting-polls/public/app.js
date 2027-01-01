@@ -58,7 +58,7 @@ async function load() {
   const searchQ = $('#filterGroup').value.trim().toLowerCase();
   if (searchQ && !sharedId) polls = polls.filter(p => p.title.toLowerCase().includes(searchQ));
   polls.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
-  $('#polls').innerHTML = polls.length ? '' : '<p>No polls yet.</p>';
+  $('#polls').innerHTML = polls.length ? '' : (sharedId ? '<p class="ownnote">This poll link is no longer available.</p>' : '<p>No polls yet. Create your first one above.</p>');
   for (const p of polls) {
     const div = document.createElement('div');
     div.className = 'poll';
@@ -121,15 +121,25 @@ async function initAuth() {
   const me = await (await fetch('/api/me')).json();
   window.me = me;
   if (me) return showApp(me.name, false);
-  if (new URLSearchParams(location.search).get('poll')) {
-    // Shared poll link: show the poll directly; voting identity is handled per-poll.
+  const sharedPoll = new URLSearchParams(location.search).get('poll');
+  const sharedForm = new URLSearchParams(location.search).get('form');
+  if (sharedPoll || sharedForm) {
+    // Shared link: show it directly; identity handled per poll/form.
     document.querySelector('#landing').hidden = true;
     document.querySelector('#app').hidden = false;
-    document.querySelector('#whoami').innerHTML = '<a href="/" style="color:#c7d2fe">Sign in</a>';
+    document.querySelector('#whoami').innerHTML = '<a href="/" style="color:#4f46e5;font-weight:600">Sign in</a>';
     document.querySelector('#logout').hidden = true;
-    document.querySelector('#createPollCard').hidden = true; document.querySelector('#newPollBtn').hidden = true;
+    document.querySelector('.tabs').hidden = true;
+    document.querySelectorAll('.viewhead').forEach(el => el.hidden = true);
+    document.querySelector('#createPollCard').hidden = true;
+    document.querySelector('#createFormCard').hidden = true;
     document.querySelector('.filters').hidden = true;
-    load();
+    const head = document.createElement('div');
+    head.className = 'sharedhead';
+    head.innerHTML = `<h2>${sharedPoll ? '🗳️ You\'ve been invited to vote' : '📝 You\'ve been invited to fill this form'}</h2>
+      <p>Answer below — no account needed unless the creator asked for Google sign-in.</p>`;
+    document.querySelector('main').prepend(head);
+    if (sharedForm) { switchTab(true); loadForms(); } else load();
     return;
   }
   const { googleClientId } = await (await fetch('/api/config')).json();
@@ -262,7 +272,7 @@ async function loadForms() {
   if (sharedId) forms = forms.filter(f => f.id === sharedId);
   else if (window.me) forms = forms.filter(f => f.isOwner);
   forms.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
-  $('#forms').innerHTML = forms.length ? '' : '<p>No forms yet.</p>';
+  $('#forms').innerHTML = forms.length ? '' : (sharedId ? '<p class="ownnote">This form link is no longer available.</p>' : '<p>No forms yet. Create your first one above.</p>');
   for (const f of forms) {
     const div = document.createElement('div');
     div.className = 'poll';
