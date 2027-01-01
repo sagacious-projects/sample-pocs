@@ -128,7 +128,7 @@ $('#createForm').onsubmit = async (e) => {
   const r = await fetch(editingFormId ? `/api/forms/${editingFormId}` : '/api/forms', { method: editingFormId ? 'PUT' : 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ title: f.get('title'), description: f.get('description'),
        voterMode: f.get('voterMode'), questionsPerPage: Number(f.get('questionsPerPage')),
-       showStats: !!f.get('showStats'), restrictToInvited: !!f.get('restrictToInvited'),
+       showStats: !!f.get('showStats'), emailMode: f.get('emailMode') || 'final', restrictToInvited: !!f.get('restrictToInvited'),
        groupIds: [...document.querySelectorAll('.groupCheck:checked')].map(i => i.value),
       endsAt: (() => { const p = e.target.querySelector('[data-picker]');
         if (!p.dataset.value) { $('#createFormErr').textContent = 'Please select an end date.'; throw new Error('no date'); }

@@ -109,7 +109,7 @@ async function initDb() {
 // Env: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
 // (OAuth for sagacious.projects@gmail.com with gmail.send scope).
 // Without them, messages are queued to data/outbox.json instead of sent.
-async function sendMail(to, subject, text) {
+async function sendMail(to, subject, text, attachment) {
   const { GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN } = process.env;
   if (!to) return { queued: true, reason: 'no recipient' };
   if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REFRESH_TOKEN) {
@@ -132,9 +132,14 @@ async function sendMail(to, subject, text) {
     return { sent: false, error: tokenData.error || 'token refresh failed' };
   }
   const access_token = tokenData.access_token;
-  const raw = Buffer.from(
-    `From: Sagacious Projects <sagacious.projects@gmail.com>\r\nTo: ${to}\r\nSubject: ${subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}`
-  ).toString('base64url');
+  let mime;
+  if (attachment) {
+    const boundary = 'cf_' + Date.now();
+    mime = `From: Sagacious Projects <sagacious.projects@gmail.com>\r\nTo: ${to}\r\nSubject: ${subject}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n--${boundary}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}\r\n--${boundary}\r\nContent-Type: text/csv; name="${attachment.filename}"\r\nContent-Disposition: attachment; filename="${attachment.filename}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(attachment.content).toString('base64')}\r\n--${boundary}--`;
+  } else {
+    mime = `From: Sagacious Projects <sagacious.projects@gmail.com>\r\nTo: ${to}\r\nSubject: ${subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}`;
+  }
+  const raw = Buffer.from(mime).toString('base64url');
   const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
     method: 'POST', headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ raw }),
@@ -414,7 +419,7 @@ const server = http.createServer(async (req, res) => {
         responses: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
         voterMode: b.voterMode === 'google' ? 'google' : 'open',
         questionsPerPage: [1,2,3,4,5].includes(Number(b.questionsPerPage)) ? Number(b.questionsPerPage) : 0, version: 1,
-        showStats: b.showStats !== false, restrictToInvited: !!b.restrictToInvited,
+        showStats: b.showStats !== false, emailMode: b.emailMode === 'instant' ? 'instant' : 'final', restrictToInvited: !!b.restrictToInvited,
         ...audience(user, b),
       };
       db.forms.push(form); save(db);
@@ -544,7 +549,7 @@ const server = http.createServer(async (req, res) => {
         save(db);
         const lines = form.questions.map((q, i) =>
           `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : q.type === 'checkbox' ? answers[i].map(n => q.options[n]).join(', ') : q.type === 'long' ? stripHtml(answers[i]) : (answers[i] || '(blank)')}`).join('\n\n');
-        sendMail(form.ownerEmail, `Response updated (response v${existingResp.responseVersion}): ${form.title}`,
+        if (!form.isPublic && form.emailMode === 'instant') sendMail(form.ownerEmail, `Response updated (response v${existingResp.responseVersion}): ${form.title}`,
           `${voterName || voterEmail || 'A respondent'} updated their response to "${form.title}" ` +
           `(form version ${form.version || 1}, response version ${existingResp.responseVersion}).\n\n${lines}\n\n— Collecting Forms`).catch(() => {});
         return send(res, 200, publicForm(form, req));
@@ -553,7 +558,7 @@ const server = http.createServer(async (req, res) => {
       save(db);
       const lines = form.questions.map((q, i) =>
         `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : q.type === 'checkbox' ? answers[i].map(n => q.options[n]).join(', ') : q.type === 'long' ? (stripHtml(answers[i]) || '(blank)') : (answers[i] || '(blank)')}`).join('\n');
-      sendMail(form.ownerEmail, `New form response: ${form.title}`,
+      if (!form.isPublic && form.emailMode === 'instant') sendMail(form.ownerEmail, `New form response: ${form.title}`,
         `Someone just filled your form "${form.title}" (version ${form.version || 1}).\n\n` +
         `Respondent: ${voterName || 'Anonymous'}${voterEmail ? ' <' + voterEmail + '>' : ''}${verified ? ' (Google verified)' : voterEmail ? ' (email entered manually)' : ''}\n\n${lines}\n\n` +
         `Total responses so far: ${form.responses.length}\nForm ends: ${new Date(form.endsAt).toLocaleString()}\n\n— Collecting Forms`)
@@ -581,4 +586,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 initDb().catch(e => console.error('DB init failed:', e.message))
-  .finally(() => server.listen(PORT, () => console.log(`Collecting Forms running on http://localhost:${PORT}`)));
+  .finally(() => { sendFinalSummaries(); server.listen(PORT, () => console.log(`Collecting Forms running on http://localhost:${PORT}`)); });
