@@ -1,0 +1,129 @@
+{
+  "polls": [],
+  "users": [],
+  "sessions": {},
+  "forms": [
+    {
+      "id": "public-cricket",
+      "title": "Which team will win the next big cricket match?",
+      "description": "Public poll by Admin — vote and see live results.",
+      "questions": [
+        {
+          "text": "Which team will win the next big cricket match?",
+          "type": "radio",
+          "options": [
+            "India",
+            "Australia",
+            "England",
+            "Other"
+          ]
+        }
+      ],
+      "endsAt": "2027-01-31T16:19:23.332Z",
+      "voterMode": "open",
+      "showStats": true,
+      "isPublic": true,
+      "perPage": 0,
+      "ownerId": "admin",
+      "ownerName": "Admin",
+      "ownerEmail": "sagacious.projects@gmail.com",
+      "version": 1,
+      "history": [],
+      "responses": [],
+      "groupIds": [],
+      "invited": [],
+      "createdAt": "2027-01-01T16:19:23.368Z"
+    },
+    {
+      "id": "public-tea-coffee",
+      "title": "Tea or coffee to start the day?",
+      "description": "Public poll by Admin — vote and see live results.",
+      "questions": [
+        {
+          "text": "Tea or coffee to start the day?",
+          "type": "radio",
+          "options": [
+            "Tea",
+            "Coffee",
+            "Neither"
+          ]
+        }
+      ],
+      "endsAt": "2027-04-01T16:19:23.368Z",
+      "voterMode": "open",
+      "showStats": true,
+      "isPublic": true,
+      "perPage": 0,
+      "ownerId": "admin",
+      "ownerName": "Admin",
+      "ownerEmail": "sagacious.projects@gmail.com",
+      "version": 1,
+      "history": [],
+      "responses": [],
+      "groupIds": [],
+      "invited": [],
+      "createdAt": "2027-01-01T16:19:23.368Z"
+    },
+    {
+      "id": "public-wfh",
+      "title": "Work from home or office?",
+      "description": "Public poll by Admin — vote and see live results.",
+      "questions": [
+        {
+          "text": "Work from home or office?",
+          "type": "radio",
+          "options": [
+            "Work from home",
+            "Office",
+            "Hybrid"
+          ]
+        }
+      ],
+      "endsAt": "2027-04-01T16:19:23.368Z",
+      "voterMode": "open",
+      "showStats": true,
+      "isPublic": true,
+      "perPage": 0,
+      "ownerId": "admin",
+      "ownerName": "Admin",
+      "ownerEmail": "sagacious.projects@gmail.com",
+      "version": 1,
+      "history": [],
+      "responses": [],
+      "groupIds": [],
+      "invited": [],
+      "createdAt": "2027-01-01T16:19:23.368Z"
+    },
+    {
+      "id": "public-ai",
+      "title": "Will AI replace most office jobs in 5 years?",
+      "description": "Public poll by Admin — vote and see live results.",
+      "questions": [
+        {
+          "text": "Will AI replace most office jobs in 5 years?",
+          "type": "radio",
+          "options": [
+            "Yes",
+            "No",
+            "Partly"
+          ]
+        }
+      ],
+      "endsAt": "2027-03-02T16:19:23.368Z",
+      "voterMode": "open",
+      "showStats": true,
+      "isPublic": true,
+      "perPage": 0,
+      "ownerId": "admin",
+      "ownerName": "Admin",
+      "ownerEmail": "sagacious.projects@gmail.com",
+      "version": 1,
+      "history": [],
+      "responses": [],
+      "groupIds": [],
+      "invited": [],
+      "createdAt": "2027-01-01T16:19:23.368Z"
+    }
+  ],
+  "groups": []
+}

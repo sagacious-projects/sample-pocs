@@ -586,5 +586,29 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, { error: 'Not found' });
 });
 
+
+function formCsv(form) {
+  const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = ['Submitted at','Name','Email','Verified','Form version','Response version',
+    ...form.questions.map((q,i) => `Q${i+1}. ${q.text}`)];
+  const rows = form.responses.map(r => [r.at, r.voterName || '', r.voterEmail || '',
+    r.verified ? 'yes' : 'no', r.version || 1, r.responseVersion || 1,
+    ...form.questions.map((q,i) => { const a = r.answers[i];
+      return q.type === 'radio' ? q.options[a] : q.type === 'checkbox' ? (a||[]).map(n=>q.options[n]).join('; ') : q.type === 'long' ? stripHtml(a||'') : (a||''); })]);
+  return [head, ...rows].map(r => r.map(esc).join(',')).join('\n');
+}
+async function sendFinalSummaries() {
+  for (const form of db.forms) {
+    if (form.isPublic || form.finalEmailSent || form.emailMode === 'instant') continue;
+    if (new Date(form.endsAt) > new Date()) continue;
+    form.finalEmailSent = true; save(db);
+    await sendMail(form.ownerEmail, `Final results: ${form.title}`,
+      `"${form.title}" has ended with ${form.responses.length} response(s).\n` +
+      `The full export is attached as CSV (opens in Excel).\n\n— Collecting Forms`,
+      { filename: form.title.replace(/[^a-z0-9]+/gi,'-') + '-responses.csv', content: formCsv(form) });
+  }
+}
+setInterval(sendFinalSummaries, 10 * 60 * 1000);
+
 initDb().catch(e => console.error('DB init failed:', e.message))
   .finally(() => { sendFinalSummaries(); server.listen(PORT, () => console.log(`Collecting Forms running on http://localhost:${PORT}`)); });
