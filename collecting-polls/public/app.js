@@ -587,7 +587,6 @@ function showShared() {
   document.querySelector('#whoami').innerHTML = window.me
     ? 'Hi, ' + window.me.name : '<a href="/" style="color:#4f46e5;font-weight:600">Sign in</a>';
   document.querySelector('#logout').hidden = !window.me;
-  const mt = document.querySelector('#mailtest'); if (mt) mt.hidden = !window.me;
   document.querySelectorAll('.viewhead').forEach(el => el.hidden = true);
   document.querySelector('#createFormCard').hidden = true;
   document.querySelector('.filters').hidden = true;
@@ -623,11 +622,6 @@ async function renderGoogleButton(el) {
   if (window.google?.accounts) render();
   else window.addEventListener('load', render);
 }
-document.querySelector('#mailtest')?.addEventListener('click', async () => {
-  const r = await fetch('/api/mailtest', { method: 'POST' });
-  const data = await r.json();
-  toast(data.sent ? '✅ Test email sent to ' + window.me.email : '❌ Failed: ' + (data.error || 'unknown'));
-});
 
 // --- Groups ---
 let myGroups = [];
