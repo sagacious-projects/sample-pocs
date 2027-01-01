@@ -615,7 +615,8 @@ async function editForm(f) {
 function identityPicker(el, mode) {
   const account = window.me
     ? `<label class="radioopt"><input type="radio" name="identity" value="account">
-       <span>Use my account (${window.me.email})</span></label>` : '';
+       <span>Use my account (${window.me.email})</span></label>`
+    : `<div class="googlehere"><span>or</span><div class="googleBtnHere"></div></div>`;
   el.innerHTML = `<fieldset class="radioset identityset"><legend>Submit as</legend>
     ${mode === 'google' ? account + (window.me ? '' : '<span>Sign in required</span>')
       : `<label class="radioopt"><input type="radio" name="identity" value="anonymous"><span>Anonymous</span></label>
@@ -623,6 +624,8 @@ function identityPicker(el, mode) {
          ${account}
          <input type="email" class="identityEmail" placeholder="you@example.com" hidden>`}
   </fieldset>`;
+  const gBtn = el.querySelector('.googleBtnHere');
+  if (gBtn) renderGoogleButton(gBtn);
   const emailInput = el.querySelector('.identityEmail');
   el.querySelectorAll('input[name=identity]').forEach(r => r.onchange = () => {
     if (emailInput) emailInput.hidden = r.value !== 'email' || !r.checked;
@@ -689,4 +692,25 @@ function showShared() {
     document.querySelector('main').prepend(head);
   }
   if (sharedForm) { switchTab(true); loadForms(); } else { switchTab(false); load(); }
+}
+
+// Render a Continue-with-Google button anywhere (e.g. while submitting).
+async function renderGoogleButton(el) {
+  const { googleClientId } = await (await fetch('/api/config')).json();
+  if (!googleClientId) return;
+  const render = () => {
+    google.accounts.id.initialize({ client_id: googleClientId, callback: async (resp) => {
+      const r = await fetch('/api/auth/google', { method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ credential: resp.credential }) });
+      const data = await r.json();
+      if (!r.ok) return toast(data.error);
+      window.me = data;
+      toast('Signed in as ' + data.email + ' — now choose "Use my account"');
+      showShared();
+    }});
+    google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'continue_with', width: 280 });
+  };
+  if (window.google?.accounts) render();
+  else window.addEventListener('load', render);
 }
