@@ -76,13 +76,18 @@ async function verifyGoogleToken(credential) {
 const isOpen = (p) => Date.now() < new Date(p.endsAt).getTime();
 function publicPoll(p, req) {
   const u = req ? sessionUser(req) : null;
-  const counts = p.options.map((_, i) => p.votes.filter(v => v.option === i).length);
+  const u0 = req ? sessionUser(req) : null;
+  const canSeeStats = p.showStats !== false || (u0 && p.ownerId === u0.id) || !isOpen(p);
+  const counts = canSeeStats
+    ? p.options.map((_, i) => p.votes.filter(v => v.option === i).length)
+    : p.options.map(() => null);
   return {
     id: p.id, title: p.title, description: p.description,
     options: p.options, targetGroup: p.targetGroup, tags: p.tags,
     createdAt: p.createdAt, endsAt: p.endsAt, open: isOpen(p),
-    totalVotes: p.votes.length, counts, ownerName: p.ownerName || null,
+    totalVotes: canSeeStats ? p.votes.length : null, counts, ownerName: p.ownerName || null,
     voterMode: p.voterMode || 'open', isOwner: !!(u && p.ownerId === u.id),
+    showStats: p.showStats !== false,
   };
 }
 
@@ -174,6 +179,7 @@ const server = http.createServer(async (req, res) => {
         endsAt: endsAt.toISOString(),
         votes: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
         voterMode: b.voterMode === 'google' ? 'google' : 'open',
+        showStats: b.showStats !== false,
       };
       db.polls.push(poll); save(db);
       return send(res, 201, publicPoll(poll, req));

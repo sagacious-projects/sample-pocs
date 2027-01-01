@@ -16,7 +16,7 @@ $('#create').onsubmit = async (e) => {
     title: f.get('title'), description: f.get('description'),
     options: [...document.querySelectorAll('.opt')].map(i => i.value),
     targetGroup: f.get('targetGroup') || 'Everyone',
-    tags: (f.get('tags') || '').split(','), voterMode: f.get('voterMode'),
+    tags: (f.get('tags') || '').split(','), voterMode: f.get('voterMode'), showStats: !!f.get('showStats'),
   };
   const picker = e.target.querySelector('[data-picker]');
   if (!picker.dataset.value) { $('#createErr').textContent = 'Please select an end date.'; return; }
@@ -58,11 +58,11 @@ async function load() {
   for (const p of polls) {
     const div = document.createElement('div');
     div.className = 'poll';
-    const showResults = !p.open || voted[p.id] !== undefined;
+    const showResults = p.showStats !== false || !p.open || p.isOwner;
     div.innerHTML = `
       <h3></h3>
       <div class="meta"><span class="badge ${p.open ? '' : 'closed'}">${p.open ? timeLeft(p.endsAt) : 'Closed'}</span>
-      🎯 <b class="grp"></b> · by ${p.ownerName || 'unknown'} · ${p.totalVotes} votes · ends ${new Date(p.endsAt).toLocaleString()}</div>
+      🎯 <b class="grp"></b> · by ${p.ownerName || 'unknown'}${p.totalVotes === null ? '' : ' · ' + p.totalVotes + ' votes'} · ends ${new Date(p.endsAt).toLocaleString()}</div>
       <p class="desc"></p>
       <div class="sharerow"><input readonly value="${location.origin}/?poll=${p.id}">
       <button type="button" class="ghost copyLink">Copy share link</button></div>
@@ -95,8 +95,9 @@ async function load() {
       btn.innerHTML = showResults
         ? `<div class="bar" style="width:${pct}%"></div><span><span></span><span>${pct}% (${p.counts[i]})</span></span>`
         : `<span><span></span><span>Vote</span></span>`;
+      if (!p.open || p.isOwner || voted[p.id] !== undefined) btn.disabled = true;
       btn.querySelector('span span').textContent = o + (voted[p.id] === i ? ' ✓' : '');
-      btn.disabled = showResults || p.isOwner || (p.voterMode === 'google' && !window.me);
+      if (p.voterMode === 'google' && !window.me) btn.disabled = true;
       btn.onclick = () => vote(p.id, i, emailEl);
       opts.appendChild(btn);
     });
