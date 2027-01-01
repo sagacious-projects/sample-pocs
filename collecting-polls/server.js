@@ -124,7 +124,7 @@ function publicPoll(p, req) {
     options: p.options, targetGroup: p.targetGroup, tags: p.tags,
     createdAt: p.createdAt, endsAt: p.endsAt, open: isOpen(p),
     totalVotes: canSeeStats ? p.votes.length : null, counts, ownerName: p.ownerName || null,
-    voterMode: p.voterMode || 'open', isOwner: !!(u && p.ownerId === u.id),
+    voterMode: p.voterMode || 'open', isOwner: !!(u && (p.ownerId === u.id || (p.ownerEmail && u.email && p.ownerEmail.toLowerCase() === u.email.toLowerCase()))),
     showStats: p.showStats !== false, version: p.version || 1,
   };
 }
@@ -230,7 +230,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'PUT' && parts.length === 3) {
       const user = sessionUser(req);
-      if (!user || poll.ownerId !== user.id) return send(res, 403, { error: 'Only the creator can edit this poll' });
+      if (!user || (poll.ownerId !== user.id && poll.ownerEmail?.toLowerCase() !== user.email?.toLowerCase())) return send(res, 403, { error: 'Only the creator can edit this poll' });
       const b = await readBody(req);
       const options = (b.options || []).map(s => String(s).trim()).filter(Boolean);
       if (!b.title?.trim()) return send(res, 400, { error: 'Title is required' });
@@ -309,7 +309,7 @@ const server = http.createServer(async (req, res) => {
   if (parts[0] === 'api' && parts[1] === 'forms') {
     const publicForm = (f, req) => {
       const u = req ? sessionUser(req) : null;
-      const isOwner = !!(u && f.ownerId === u.id);
+      const isOwner = !!(u && (f.ownerId === u.id || (f.ownerEmail && u.email && f.ownerEmail.toLowerCase() === u.email.toLowerCase())));
       return {
         id: f.id, title: f.title, description: f.description,
         targetGroup: f.targetGroup, questions: f.questions,
@@ -368,7 +368,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && parts.length === 3) return send(res, 200, publicForm(form, req));
     if (req.method === 'PUT' && parts.length === 3) {
       const user = sessionUser(req);
-      if (!user || form.ownerId !== user.id) return send(res, 403, { error: 'Only the creator can edit this form' });
+      if (!user || (form.ownerId !== user.id && form.ownerEmail?.toLowerCase() !== user.email?.toLowerCase())) return send(res, 403, { error: 'Only the creator can edit this form' });
       const b = await readBody(req);
       if (!b.title?.trim()) return send(res, 400, { error: 'Title is required' });
       const questions = (b.questions || []).map(q => ({
@@ -436,7 +436,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && parts[3] === 'export.csv') {
       const user = sessionUser(req);
-      if (!user || form.ownerId !== user.id) return send(res, 403, { error: 'Only the form creator can export responses' });
+      if (!user || (form.ownerId !== user.id && form.ownerEmail?.toLowerCase() !== user.email?.toLowerCase())) return send(res, 403, { error: 'Only the form creator can export responses' });
       const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const rows = [['voter_name','voter_email','verified','at', ...form.questions.map(q => q.text)],
         ...form.responses.map(r => [r.voterName || 'Anonymous', r.voterEmail || '', r.verified ? 'google' : '', r.at,
