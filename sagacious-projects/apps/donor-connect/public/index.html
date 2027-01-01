@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Donor Connect</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<div class="draftbanner">Sample / testing project — in a real emergency call your hospital / blood bank directly. Donor contacts stay private until a donor volunteers.</div>
+<main class="view">
+  <header>
+    <div>
+      <h1>🩸 Donor Connect</h1>
+      <p class="sub">Find donors near a pincode, request blood with admin
+        approval, and track fulfilment unit by unit.</p>
+    </div>
+    <div class="headright">
+      <span id="whoami"></span>
+      <span id="googleBtn"></span>
+      <button id="logout" class="ghost smallbtn" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button type="button" data-tab="requests" class="tab active">Requests</button>
+    <button type="button" data-tab="donate" class="tab">Donate</button>
+    <button type="button" data-tab="hospitals" class="tab">Hospitals</button>
+    <button type="button" data-tab="admin" class="tab" id="adminTab" hidden>Admin</button>
+  </nav>
+
+  <section id="tab-requests" class="panel">
+    <div class="controls">
+      <input id="reqPincode" inputmode="numeric" maxlength="6" placeholder="Pincode e.g. 500075">
+      <select id="reqGroup"><option value="">Donor group (any)</option></select>
+      <label class="check"><input type="checkbox" id="reqMine"> My requests</label>
+      <button type="button" id="reqSearch">Search</button>
+    </div>
+    <div id="requestList"><p class="empty">Sign in to see approved blood requests.</p></div>
+    <h2>Request blood</h2>
+    <form id="requestForm" class="form">
+      <input name="patientName" placeholder="Patient name (optional)">
+      <select name="bloodGroup" required></select>
+      <input name="unitsNeeded" type="number" min="1" max="50" value="1" required placeholder="Units needed">
+      <input name="hospitalName" required placeholder="Hospital name">
+      <input name="pincode" inputmode="numeric" maxlength="6" required placeholder="Hospital pincode">
+      <input name="city" placeholder="City" value="Hyderabad">
+      <input name="neededBy" type="datetime-local">
+      <input name="contactPhone" required placeholder="Your phone (private)">
+      <textarea name="notes" placeholder="Notes (ward, component needed, etc.)"></textarea>
+      <button type="submit">Submit for admin approval</button>
+      <p class="hint">Requests become visible to donors only after admin approval.</p>
+    </form>
+  </section>
+
+  <section id="tab-donate" class="panel" hidden>
+    <h2>Register as a donor</h2>
+    <form id="donorForm" class="form">
+      <input name="name" placeholder="Your name">
+      <select name="bloodGroup" required></select>
+      <input name="pincode" inputmode="numeric" maxlength="6" required placeholder="Your pincode">
+      <input name="city" placeholder="City" value="Hyderabad">
+      <input name="phone" required placeholder="Phone (never shown until you volunteer)">
+      <label class="hint">Last donation date <input name="lastDonationDate" type="date"></label>
+      <label class="check"><input type="checkbox" name="available" checked> Available to donate</label>
+      <label class="check"><input type="checkbox" name="consent" required> I consent to being listed (without my phone) for matching</label>
+      <button type="submit">Save donor profile</button>
+    </form>
+    <h2>Find donors</h2>
+    <div class="controls">
+      <input id="donorPincode" inputmode="numeric" maxlength="6" placeholder="Pincode">
+      <select id="donorForGroup"><option value="">For patient group (any)</option></select>
+      <button type="button" id="donorSearch">Search donors</button>
+    </div>
+    <div id="donorList"></div>
+  </section>
+
+  <section id="tab-hospitals" class="panel" hidden>
+    <div class="controls">
+      <input id="hospQ" placeholder="Search hospital / blood bank">
+      <input id="hospPincode" inputmode="numeric" maxlength="6" placeholder="Pincode">
+      <select id="hospType">
+        <option value="">All</option><option value="hospital">Hospitals</option>
+        <option value="blood_bank">Blood banks</option>
+      </select>
+      <button type="button" id="hospSearch">Search</button>
+    </div>
+    <div id="hospitalList"></div>
+  </section>
+
+  <section id="tab-admin" class="panel" hidden>
+    <div id="adminOverview" class="meta"></div>
+    <h2>Pending approval</h2>
+    <div id="pendingList"></div>
+    <h2>Add hospital / blood bank</h2>
+    <form id="hospitalForm" class="form">
+      <input name="name" required placeholder="Name">
+      <select name="type"><option value="hospital">Hospital</option>
+        <option value="blood_bank">Blood bank</option></select>
+      <input name="pincode" inputmode="numeric" maxlength="6" required placeholder="Pincode">
+      <input name="city" placeholder="City" value="Hyderabad">
+      <input name="phone" placeholder="Phone (public)">
+      <button type="submit">Add</button>
+    </form>
+    <h2>Import hospitals (CSV)</h2>
+    <form id="importForm" class="form">
+      <textarea name="csv" placeholder="name,type,pincode,city,phone"></textarea>
+      <button type="submit">Import CSV</button>
+    </form>
+    <h2>Audit log</h2>
+    <pre id="auditBox" class="logbox">…</pre>
+  </section>
+</main>
+<footer class="sitefoot">Donor Connect · Sagacious Projects · v0.1</footer>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

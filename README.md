@@ -19,6 +19,7 @@ database (separate state table per app):
 https://sagacious-projects.onrender.com/                 project index
 https://sagacious-projects.onrender.com/trading-analyst  Trading Analyst
 https://sagacious-projects.onrender.com/deals-scanner    Deals Scanner
+https://sagacious-projects.onrender.com/donor-connect    Donor Connect
 https://sagacious-projects.onrender.com/<future-poc>     future POCs
 ```
 
@@ -36,8 +37,9 @@ https://sagacious-projects.onrender.com/<future-poc>     future POCs
 | Folder | App | Where it runs |
 |---|---|---|
 | [collecting-polls](collecting-polls/) | **Collecting Forms** — forms, surveys, quick polls, groups, invitations/reminders, email summaries | Own service: collecting-polls.onrender.com (footer **v1.0**) |
-| [sagacious-projects](sagacious-projects/) | **Gateway** — project index + mounts newer POCs under paths | sagacious-projects.onrender.com (footer v0.9) |
+| [sagacious-projects](sagacious-projects/) | **Gateway** — project index + mounts newer POCs under paths | sagacious-projects.onrender.com (footer v0.10) |
 | [sagacious-projects/apps/deals-scanner](sagacious-projects/apps/deals-scanner/) | **Deals Scanner** — grocery deals judged against stored price history (FirstClub first, public browsing, Google sign-in for expected prices/tracking, JSON API + logs) | `/deals-scanner` via gateway (footer v0.4) |
+| [sagacious-projects/apps/donor-connect](sagacious-projects/apps/donor-connect/) | **Donor Connect** — blood donor/request matching by pincode, admin-approved requests, private contacts, fulfilment tracking | `/donor-connect` via gateway (footer v0.1) |
 | [sagacious-projects/apps/trading-analyst](sagacious-projects/apps/trading-analyst/) | **Trading Analyst** — watchlist groups for Indian (NSE) stocks, prices every 10 min for selected stocks only | `/trading-analyst` via gateway (footer v0.4) |
 
 ## Version footer rule

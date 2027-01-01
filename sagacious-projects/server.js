@@ -14,9 +14,11 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 // and init(). Add future POCs here.
 const tradingAnalyst = require('./apps/trading-analyst/server.js');
 const dealsScanner = require('./apps/deals-scanner/server.js');
+const donorConnect = require('./apps/donor-connect/server.js');
 const MOUNTS = [
   { prefix: '/trading-analyst', app: tradingAnalyst },
   { prefix: '/deals-scanner', app: dealsScanner },
+  { prefix: '/donor-connect', app: donorConnect },
 ];
 
 const SEC_HEADERS = {

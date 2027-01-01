@@ -99,3 +99,14 @@
 - [ ] More portals (Flipkart/Amazon/BigBasket/Zepto) when a free,
       credential-free data source exists; flip `enabled` in `PORTALS`.
 - [ ] Per-user watchlists/alerts and history sparklines (see folder README).
+
+## Donor Connect (added 2027-01-02)
+
+- [ ] Verify live after deploy: `/donor-connect/` (footer v0.1), gateway
+      footer v0.10, Google sign-in, donor registration, request ->
+      admin approval -> donor response -> fulfilment, phone privacy.
+- [ ] Verify seeded Hyderabad hospital/blood-bank phone numbers; import
+      official datasets (CSV) per city.
+- [ ] Notifications to compatible nearby donors on approval.
+- [ ] Real `dc_*` tables + bearer auth when iOS/Android apps start
+      (migration path in folder README).

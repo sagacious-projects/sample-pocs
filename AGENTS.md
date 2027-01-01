@@ -51,12 +51,13 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   keeps its **own** Render service/URL
   (https://collecting-polls.onrender.com, footer v1.0). Do not move or
   rename it; shared links depend on it. The gateway only links to it.
-- **Gateway** (`sagacious-projects/`, footer v0.9): one Render free
+- **Gateway** (`sagacious-projects/`, footer v0.10): one Render free
   service serving newer POCs under paths, sharing one Google OAuth
   origin/client and one Neon database (separate state table per app):
   - `/` — project index
   - `/trading-analyst/` — Trading Analyst (footer v0.1)
   - `/deals-scanner/` — Deals Scanner (footer v0.2)
+  - `/donor-connect/` — Donor Connect (footer v0.1)
   - `/<future-poc>/` — future POCs mount the same way
 - Mounting contract for a POC: `server.js` exports
   `handle(req, res, basePath)` and `init()`, still runs standalone
@@ -121,6 +122,19 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   local Muse scanner. State table `app_state_deals`. Detailed README in
   the folder.
 
+### Donor Connect (`sagacious-projects/apps/donor-connect/`, v0.1, via gateway)
+
+- Blood donor/request matching: donor registration (blood group,
+  pincode, private phone, availability, consent), blood requests
+  admin-approved before donors see them, pincode + compatibility
+  search, contacts disclosed only after a donor volunteers, response
+  stages (responded/confirmed/donated/completed/withdrawn),
+  multi-donor + blood-bank fulfilment tracking, seeded Hyderabad
+  hospitals/blood banks with admin CRUD + CSV import, OpenStreetMap
+  links, audit log. JSON API designed for future iOS/Android apps.
+  State table `app_state_donorconnect`; logical `dc_` table prefix
+  documented in the folder README with the real-tables migration path.
+
 ## Accounts / infrastructure (all free)
 
 - Gmail: sagacious.projects@gmail.com (recovery = owner's main Gmail).
@@ -145,6 +159,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
 - `sagacious-projects/` — gateway + project index (own README)
   - `sagacious-projects/apps/trading-analyst/` — Trading Analyst POC (own README)
   - `sagacious-projects/apps/deals-scanner/` — Deals Scanner POC (own README)
+  - `sagacious-projects/apps/donor-connect/` — Donor Connect POC (own README)
 - `docs/` — deployment notes and dated setup reports
 - `planning/` — TODOs and ideas (`planning/TODO.md`)
 - `render.yaml` — Render blueprint for all services

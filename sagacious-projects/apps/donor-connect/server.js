@@ -1,0 +1,705 @@
+// Donor Connect — zero-dependency Node server.
+// Donors register, blood requests are admin-approved before donors see
+// them, contacts stay private until a donor volunteers, and fulfilment
+// (donor pledges + donor-connect contributions vs units needed) is tracked
+// in stages. JSON API is designed to be reused by future iOS/Android apps.
+//
+// Storage: Neon Postgres free via HTTP SQL API when DATABASE_URL is set,
+// whole state as one JSONB row in app_state_donorconnect (gateway pattern);
+// JSON file locally. Logical tables use the dc_ prefix (dc_users,
+// dc_donors, dc_requests, dc_responses, dc_hospitals, dc_audit) — see
+// README for the migration path to real tables / a separate schema.
+const http = require('http');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = process.env.PORT || 3000;
+const DATABASE_URL = process.env.DATABASE_URL || '';
+const STATE_TABLE = /^[a-z_][a-z0-9_]*$/.test(process.env.DONOR_STATE_TABLE || '')
+  ? process.env.DONOR_STATE_TABLE : 'app_state_donorconnect';
+const DATA_FILE = path.join(__dirname, 'data', 'donorconnect.json');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const ADMIN_EMAIL = 'nithin.krishna.t@gmail.com';
+const AUDIT_MAX = 500;
+
+const BLOOD_GROUPS = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'];
+// Recipient group -> donor groups that can give to them (RBC compatibility).
+const COMPATIBLE_DONORS = {
+  'O-': ['O-'],
+  'O+': ['O-', 'O+'],
+  'A-': ['O-', 'A-'],
+  'A+': ['O-', 'O+', 'A-', 'A+'],
+  'B-': ['O-', 'B-'],
+  'B+': ['O-', 'O+', 'B-', 'B+'],
+  'AB-': ['O-', 'A-', 'B-', 'AB-'],
+  'AB+': BLOOD_GROUPS,
+};
+const canDonate = (donorGroup, recipientGroup) =>
+  (COMPATIBLE_DONORS[recipientGroup] || []).includes(donorGroup);
+
+// Seed hospitals / blood banks (Hyderabad). Admin can CRUD + CSV-import
+// more; verify phone numbers before relying on them.
+const SEED_HOSPITALS = [
+  ['Apollo Hospitals Jubilee Hills', 'hospital', '500033', 'Hyderabad'],
+  ['CARE Hospitals Banjara Hills', 'hospital', '500034', 'Hyderabad'],
+  ['Yashoda Hospitals Somajiguda', 'hospital', '500082', 'Hyderabad'],
+  ['Yashoda Hospitals Secunderabad', 'hospital', '500003', 'Hyderabad'],
+  ['KIMS Hospitals Secunderabad', 'hospital', '500003', 'Hyderabad'],
+  ['AIG Hospitals Gachibowli', 'hospital', '500032', 'Hyderabad'],
+  ['Continental Hospitals Gachibowli', 'hospital', '500032', 'Hyderabad'],
+  ['Citizens Specialty Hospital Nallagandla', 'hospital', '500019', 'Hyderabad'],
+  ['Rainbow Children\'s Hospital Banjara Hills', 'hospital', '500034', 'Hyderabad'],
+  ['Fernandez Hospital Bogulkunta', 'hospital', '500001', 'Hyderabad'],
+  ['Osmania General Hospital', 'hospital', '500012', 'Hyderabad'],
+  ['Gandhi Hospital Secunderabad', 'hospital', '500003', 'Hyderabad'],
+  ['NIMS Punjagutta', 'hospital', '500082', 'Hyderabad'],
+  ['MNJ Institute of Oncology Red Hills', 'hospital', '500004', 'Hyderabad'],
+  ['Star Hospitals Banjara Hills', 'hospital', '500034', 'Hyderabad'],
+  ['Sunshine Hospitals Secunderabad', 'hospital', '500003', 'Hyderabad'],
+  ['Medicover Hospitals HITEC City', 'hospital', '500081', 'Hyderabad'],
+  ['Prathima Hospitals Kachiguda', 'hospital', '500027', 'Hyderabad'],
+  ['Kamineni Hospitals LB Nagar', 'hospital', '500074', 'Hyderabad'],
+  ['Global Hospitals Lakdikapul', 'hospital', '500004', 'Hyderabad'],
+  ['Indian Red Cross Blood Bank Vidyanagar', 'blood_bank', '500044', 'Hyderabad'],
+  ['Chiranjeevi Charitable Trust Blood Bank Jubilee Hills', 'blood_bank', '500033', 'Hyderabad'],
+  ['NTR Memorial Trust Blood Bank Banjara Hills', 'blood_bank', '500034', 'Hyderabad'],
+  ['Rotary Blood Bank', 'blood_bank', '500001', 'Hyderabad'],
+  ['Thalassemia & Sickle Cell Society Blood Bank', 'blood_bank', '500001', 'Hyderabad'],
+  ['Institute of Preventive Medicine Blood Bank Narayanaguda', 'blood_bank', '500029', 'Hyderabad'],
+  ['Deccan Blood Bank', 'blood_bank', '500001', 'Hyderabad'],
+  ['Sai Blood Bank', 'blood_bank', '500001', 'Hyderabad'],
+  ['Apollo Blood Bank Jubilee Hills', 'blood_bank', '500033', 'Hyderabad'],
+  ['Yashoda Blood Bank Somajiguda', 'blood_bank', '500082', 'Hyderabad'],
+];
+
+function load() {
+  try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); }
+  catch { return {}; }
+}
+let db = load();
+function ensureShape() {
+  db.users ||= [];      // dc_users [{id,sub,name,email,role,createdAt}]
+  db.sessions ||= {};   // token -> userId
+  db.donors ||= [];     // dc_donors [{id,userId,name,bloodGroup,pincode,city,phone,lastDonationDate,available,consent,createdAt,updatedAt}]
+  db.requests ||= [];   // dc_requests [{id,requesterId,patientName,bloodGroup,unitsNeeded,hospitalName,pincode,city,neededBy,contactPhone,notes,status,contributions[],createdAt,updatedAt}]
+  db.responses ||= [];  // dc_responses [{id,requestId,donorId,userId,unitsPledged,unitsDonated,stage,createdAt,updatedAt}]
+  db.hospitals ||= [];  // dc_hospitals [{id,name,type,pincode,city,phone,createdAt}]
+  db.audit ||= [];      // dc_audit [{t,actor,action,detail}] — never phones
+  if (!db.hospitals.length)
+    db.hospitals = SEED_HOSPITALS.map(([name, type, pincode, city]) => ({
+      id: crypto.randomUUID(), name, type, pincode, city, phone: '',
+      seeded: true, createdAt: new Date().toISOString(),
+    }));
+}
+ensureShape();
+
+function audit(actor, action, detail) {
+  db.audit.push({ t: new Date().toISOString(),
+    actor: actor ? actor.email : 'system', action, detail: String(detail || '') });
+  if (db.audit.length > AUDIT_MAX) db.audit = db.audit.slice(-AUDIT_MAX);
+  console.log(`[donor-connect] ${action}: ${detail}`);
+}
+
+async function neonQuery(query, params = []) {
+  const host = new URL(DATABASE_URL).host;
+  const r = await fetch(`https://${host}/sql`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Neon-Connection-String': DATABASE_URL },
+    body: JSON.stringify({ query, params }),
+  });
+  if (!r.ok) throw new Error('Neon query failed ' + r.status + ' ' + await r.text());
+  return r.json();
+}
+let saveTimer = null;
+function save() {
+  if (DATABASE_URL) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      neonQuery(`INSERT INTO ${STATE_TABLE} (id, data) VALUES (1, $1::jsonb) ` +
+        'ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data', [JSON.stringify(db)])
+        .catch(e => console.error('DB save failed:', e.message));
+    }, 150);
+    return;
+  }
+  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+  fs.writeFileSync(DATA_FILE, JSON.stringify(db));
+}
+async function initDb() {
+  if (!DATABASE_URL) {
+    console.log('Storage: local JSON file,', db.hospitals.length, 'hospitals');
+    return;
+  }
+  await neonQuery(`CREATE TABLE IF NOT EXISTS ${STATE_TABLE} (id int PRIMARY KEY, data jsonb NOT NULL)`);
+  const res = await neonQuery(`SELECT data FROM ${STATE_TABLE} WHERE id = 1`);
+  const row = res.rows?.[0];
+  if (row?.data) { db = row.data; ensureShape(); }
+  console.log('Storage: Neon Postgres,', db.hospitals.length, 'hospitals,',
+    db.donors.length, 'donors,', db.requests.length, 'requests loaded');
+}
+
+// ---- Auth ----
+const roleFor = email =>
+  String(email || '').toLowerCase() === ADMIN_EMAIL ? 'admin' : 'user';
+const publicUser = u => u && ({ id: u.id, name: u.name, email: u.email, role: u.role });
+function sessionUser(req) {
+  const m = (req.headers.cookie || '').match(/donor_session=([a-f0-9]+)/);
+  if (!m) return null;
+  const user = db.users.find(u => u.id === db.sessions[m[1]]) || null;
+  if (user) user.role = roleFor(user.email);
+  return user;
+}
+async function verifyGoogleToken(credential) {
+  try {
+    const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' +
+      encodeURIComponent(credential));
+    if (!r.ok) return null;
+    const info = await r.json();
+    if (GOOGLE_CLIENT_ID && info.aud !== GOOGLE_CLIENT_ID) return null;
+    if (!info.sub || !info.email) return null;
+    return { sub: info.sub, name: info.name || info.email, email: info.email };
+  } catch { return null; }
+}
+
+// ---- Validation / helpers ----
+const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+function validPincode(p) { return /^[1-9][0-9]{5}$/.test(String(p || '')); }
+function validPhone(p) { return /^[+\d][\d\s-]{7,14}$/.test(String(p || '').trim()); }
+function pincodeScore(a, b) {
+  a = String(a || ''); b = String(b || '');
+  if (!a || !b) return 0;
+  if (a === b) return 100;
+  if (a.slice(0, 3) === b.slice(0, 3)) return 60;
+  if (a.slice(0, 2) === b.slice(0, 2)) return 30;
+  if (a[0] === b[0]) return 10;
+  return 0;
+}
+const mapsLink = q => 'https://www.openstreetmap.org/search?query=' +
+  encodeURIComponent(q);
+const donorOf = userId => db.donors.find(d => d.userId === userId) || null;
+const isAdmin = u => u && u.role === 'admin';
+
+// Privacy: donor phone only to self, admin, or a requester whose request
+// this donor has volunteered for. Request contact only to requester,
+// admin, or a donor who has responded to that request.
+function publicDonor(d, viewer) {
+  const mine = viewer && d.userId === viewer.id;
+  const volunteeredToViewer = viewer && db.responses.some(r =>
+    r.donorId === d.id && r.stage !== 'withdrawn' &&
+    db.requests.some(q => q.id === r.requestId && q.requesterId === viewer.id));
+  const showPhone = mine || isAdmin(viewer) || volunteeredToViewer;
+  return { id: d.id, name: d.name, bloodGroup: d.bloodGroup,
+    pincode: d.pincode, city: d.city, available: d.available,
+    lastDonationDate: d.lastDonationDate || null,
+    phone: showPhone ? d.phone : null, phoneHidden: !showPhone,
+    isMe: !!mine, createdAt: d.createdAt };
+}
+function fulfilment(req) {
+  const resps = db.responses.filter(r => r.requestId === req.id);
+  const unitsPledged = resps.filter(r => ['responded', 'confirmed'].includes(r.stage))
+    .reduce((s, r) => s + (r.unitsPledged || 0), 0);
+  const unitsDonated = resps.filter(r => ['donated', 'completed'].includes(r.stage))
+    .reduce((s, r) => s + (r.unitsDonated || r.unitsPledged || 0), 0);
+  const unitsFromBloodBanks = (req.contributions || [])
+    .reduce((s, c) => s + (c.units || 0), 0);
+  const unitsFulfilled = unitsDonated + unitsFromBloodBanks;
+  return { unitsNeeded: req.unitsNeeded, unitsPledged, unitsDonated,
+    unitsFromBloodBanks, unitsFulfilled,
+    unitsRemaining: Math.max(0, req.unitsNeeded - unitsFulfilled),
+    responders: resps.filter(r => r.stage !== 'withdrawn').length };
+}
+function maybeFulfil(req, actor) {
+  if (req.status === 'open' && fulfilment(req).unitsFulfilled >= req.unitsNeeded) {
+    req.status = 'fulfilled'; req.updatedAt = new Date().toISOString();
+    audit(actor, 'request.fulfilled', `${req.id} ${req.bloodGroup} ${req.unitsNeeded} units`);
+  }
+}
+function publicResponse(r, viewer, req) {
+  const donor = db.donors.find(d => d.id === r.donorId);
+  const canSeePhone = viewer && (isAdmin(viewer) || r.userId === viewer.id ||
+    (req && req.requesterId === viewer.id));
+  return { id: r.id, requestId: r.requestId, donorId: r.donorId,
+    donorName: donor ? donor.name : 'Donor',
+    donorBloodGroup: donor ? donor.bloodGroup : null,
+    donorPincode: donor ? donor.pincode : null,
+    donorPhone: canSeePhone && donor ? donor.phone : null,
+    unitsPledged: r.unitsPledged, unitsDonated: r.unitsDonated || 0,
+    stage: r.stage, isMe: !!(viewer && r.userId === viewer.id),
+    createdAt: r.createdAt, updatedAt: r.updatedAt };
+}
+function publicRequest(req, viewer) {
+  const mine = viewer && req.requesterId === viewer.id;
+  const iResponded = viewer && db.responses.some(r =>
+    r.requestId === req.id && r.userId === viewer.id && r.stage !== 'withdrawn');
+  const showContact = mine || isAdmin(viewer) || iResponded;
+  const requester = db.users.find(u => u.id === req.requesterId);
+  return { id: req.id, patientName: req.patientName || null,
+    bloodGroup: req.bloodGroup, unitsNeeded: req.unitsNeeded,
+    hospitalName: req.hospitalName, pincode: req.pincode, city: req.city,
+    neededBy: req.neededBy, notes: req.notes || '',
+    status: req.status, isMine: !!mine,
+    requesterName: requester ? requester.name : null,
+    contactPhone: showContact ? req.contactPhone : null,
+    contactHidden: !showContact,
+    compatibleDonorGroups: COMPATIBLE_DONORS[req.bloodGroup],
+    fulfilment: fulfilment(req),
+    contributions: req.contributions || [],
+    responses: db.responses.filter(r => r.requestId === req.id)
+      .map(r => publicResponse(r, viewer, req)),
+    mapsUrl: mapsLink(`${req.hospitalName} ${req.pincode} ${req.city}`),
+    createdAt: req.createdAt, updatedAt: req.updatedAt };
+}
+const publicHospital = h => ({ ...h,
+  mapsUrl: mapsLink(`${h.name} ${h.pincode} ${h.city}`) });
+
+// Simple CSV parser (quoted fields supported) for hospital import.
+function parseCsv(text) {
+  const rows = []; let row = [], field = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') inQ = false;
+      else field += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); field = '';
+      if (row.some(f => f.trim())) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some(f => f.trim())) rows.push(row);
+  return rows;
+}
+
+// ---- HTTP ----
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'same-origin',
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+  'Content-Security-Policy': "default-src 'self'; " +
+    "script-src 'self' https://accounts.google.com; " +
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com; " +
+    "img-src 'self' https: data:; connect-src 'self' https://accounts.google.com; " +
+    "frame-src https://accounts.google.com https://www.openstreetmap.org",
+};
+const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
+function send(res, code, body, type = 'application/json') {
+  res.writeHead(code, { 'Content-Type': type, ...SEC_HEADERS });
+  res.end(type === 'application/json' ? JSON.stringify(body) : body);
+}
+function readBody(req, limit = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length;
+      if (size > limit) { reject(new Error('Body too large')); req.destroy(); }
+      else chunks.push(c); });
+    req.on('end', () => {
+      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks)) : {}); }
+      catch { reject(new Error('Invalid JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+const postHits = new Map();
+function rateLimited(ip) {
+  const now = Date.now();
+  const hits = (postHits.get(ip) || []).filter(t => now - t < 60000);
+  hits.push(now); postHits.set(ip, hits);
+  return hits.length > 30;
+}
+const needLogin = (res, user) =>
+  user ? false : (send(res, 401, { error: 'Sign in first' }), true);
+const needAdmin = (res, user) =>
+  isAdmin(user) ? false : (send(res, 403, { error: 'Admin only' }), true);
+
+async function handle(req, res, basePath = '') {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  if (basePath && url.pathname.startsWith(basePath))
+    url.pathname = url.pathname.slice(basePath.length) || '/';
+  const parts = url.pathname.split('/').filter(Boolean)
+    .map(p => { try { return decodeURIComponent(p); } catch { return p; } });
+  const cookiePath = basePath || '/';
+  const user = sessionUser(req);
+
+  if (parts[0] === 'api') {
+    try {
+      if (req.method !== 'GET' && rateLimited(req.socket.remoteAddress || ''))
+        return send(res, 429, { error: 'Too many requests' });
+
+      if (parts[1] === 'config' && req.method === 'GET')
+        return send(res, 200, { googleClientId: GOOGLE_CLIENT_ID || null,
+          bloodGroups: BLOOD_GROUPS, compatibleDonors: COMPATIBLE_DONORS });
+      if (parts[1] === 'me' && req.method === 'GET')
+        return send(res, 200, user ? { ...publicUser(user),
+          donor: donorOf(user.id) ? publicDonor(donorOf(user.id), user) : null } : null);
+      if (parts[1] === 'auth' && parts[2] === 'google' && req.method === 'POST') {
+        const b = await readBody(req);
+        const profile = b.credential ? await verifyGoogleToken(b.credential) : null;
+        if (!profile) return send(res, 401, { error: 'Google sign-in could not be verified' });
+        let u = db.users.find(x => x.sub === profile.sub);
+        if (!u) {
+          u = { id: crypto.randomUUID(), sub: profile.sub, name: profile.name,
+            email: profile.email, role: roleFor(profile.email),
+            createdAt: new Date().toISOString() };
+          db.users.push(u);
+        } else { u.name = profile.name; u.email = profile.email; u.role = roleFor(u.email); }
+        const token = crypto.randomBytes(24).toString('hex');
+        db.sessions[token] = u.id;
+        audit(u, 'auth.signin', u.role);
+        save();
+        res.writeHead(200, { 'Content-Type': 'application/json', ...SEC_HEADERS,
+          'Set-Cookie': `donor_session=${token}; HttpOnly; Secure; Path=${cookiePath}; SameSite=Lax; Max-Age=${30 * 86400}` });
+        return res.end(JSON.stringify(publicUser(u)));
+      }
+      if (parts[1] === 'auth' && parts[2] === 'logout' && req.method === 'POST') {
+        const m = (req.headers.cookie || '').match(/donor_session=([a-f0-9]+)/);
+        if (m) delete db.sessions[m[1]];
+        save();
+        res.writeHead(200, { 'Content-Type': 'application/json', ...SEC_HEADERS,
+          'Set-Cookie': `donor_session=; HttpOnly; Secure; Path=${cookiePath}; Max-Age=0` });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+
+      // ---- Donors ----
+      if (parts[1] === 'donors' && req.method === 'GET' && !parts[2]) {
+        if (needLogin(res, user)) return;
+        const pincode = url.searchParams.get('pincode') || '';
+        const group = url.searchParams.get('bloodGroup') || '';
+        const forGroup = url.searchParams.get('forGroup') || '';
+        let rows = db.donors.filter(d => d.available && d.consent)
+          .filter(d => !group || d.bloodGroup === group)
+          .filter(d => !forGroup || canDonate(d.bloodGroup, forGroup))
+          .map(d => ({ ...publicDonor(d, user),
+            pincodeScore: pincodeScore(pincode, d.pincode) }))
+          .filter(d => !pincode || d.pincodeScore > 0);
+        rows.sort((a, b) => b.pincodeScore - a.pincodeScore ||
+          String(a.name).localeCompare(String(b.name)));
+        return send(res, 200, { count: rows.length, donors: rows.slice(0, 200) });
+      }
+      if (parts[1] === 'donors' && parts[2] === 'me' && req.method === 'PUT') {
+        if (needLogin(res, user)) return;
+        const b = await readBody(req);
+        const name = str(b.name, 100) || user.name;
+        const bloodGroup = str(b.bloodGroup, 3).toUpperCase();
+        const pincode = str(b.pincode, 6);
+        const city = str(b.city, 80);
+        const phone = str(b.phone, 20);
+        if (!BLOOD_GROUPS.includes(bloodGroup))
+          return send(res, 400, { error: 'Valid blood group required' });
+        if (!validPincode(pincode))
+          return send(res, 400, { error: 'Valid 6-digit pincode required' });
+        if (!validPhone(phone))
+          return send(res, 400, { error: 'Valid phone required (kept private)' });
+        if (b.consent !== true)
+          return send(res, 400, { error: 'Consent required to register as donor' });
+        let d = donorOf(user.id);
+        const now = new Date().toISOString();
+        if (!d) {
+          d = { id: crypto.randomUUID(), userId: user.id, createdAt: now };
+          db.donors.push(d);
+        }
+        Object.assign(d, { name, bloodGroup, pincode, city, phone,
+          lastDonationDate: str(b.lastDonationDate, 10) || null,
+          available: b.available !== false, consent: true, updatedAt: now });
+        audit(user, 'donor.upsert', `${bloodGroup} ${pincode} available=${d.available}`);
+        save();
+        return send(res, 200, { donor: publicDonor(d, user) });
+      }
+      if (parts[1] === 'donors' && parts[2] === 'me' && req.method === 'DELETE') {
+        if (needLogin(res, user)) return;
+        db.donors = db.donors.filter(d => d.userId !== user.id);
+        audit(user, 'donor.delete', '');
+        save();
+        return send(res, 200, { ok: true });
+      }
+
+      // ---- Requests ----
+      if (parts[1] === 'requests' && req.method === 'GET' && !parts[2]) {
+        if (needLogin(res, user)) return;
+        const pincode = url.searchParams.get('pincode') || '';
+        const group = url.searchParams.get('bloodGroup') || '';
+        const mine = url.searchParams.get('mine') === '1';
+        const status = url.searchParams.get('status') || '';
+        let rows = db.requests.filter(r => {
+          if (isAdmin(user)) return true;
+          if (r.requesterId === user.id) return true;
+          return ['open', 'fulfilled'].includes(r.status); // approved only
+        })
+          .filter(r => !mine || r.requesterId === user.id)
+          .filter(r => !status || r.status === status)
+          .filter(r => !group || r.bloodGroup === group ||
+            canDonate(group, r.bloodGroup))
+          .map(r => ({ ...publicRequest(r, user),
+            pincodeScore: pincodeScore(pincode, r.pincode) }))
+          .filter(r => !pincode || r.pincodeScore > 0);
+        rows.sort((a, b) => b.pincodeScore - a.pincodeScore ||
+          String(a.neededBy).localeCompare(String(b.neededBy)));
+        return send(res, 200, { count: rows.length, requests: rows.slice(0, 200) });
+      }
+      if (parts[1] === 'requests' && req.method === 'POST' && !parts[2]) {
+        if (needLogin(res, user)) return;
+        const b = await readBody(req);
+        const bloodGroup = str(b.bloodGroup, 3).toUpperCase();
+        const unitsNeeded = Math.floor(Number(b.unitsNeeded));
+        const pincode = str(b.pincode, 6);
+        if (!BLOOD_GROUPS.includes(bloodGroup))
+          return send(res, 400, { error: 'Valid blood group required' });
+        if (!(unitsNeeded >= 1 && unitsNeeded <= 50))
+          return send(res, 400, { error: 'Units needed must be 1-50' });
+        if (!str(b.hospitalName, 150))
+          return send(res, 400, { error: 'Hospital name required' });
+        if (!validPincode(pincode))
+          return send(res, 400, { error: 'Valid 6-digit pincode required' });
+        if (!validPhone(b.contactPhone))
+          return send(res, 400, { error: 'Valid contact phone required (kept private)' });
+        const now = new Date().toISOString();
+        const r = { id: crypto.randomUUID(), requesterId: user.id,
+          patientName: str(b.patientName, 100) || null, bloodGroup,
+          unitsNeeded, hospitalName: str(b.hospitalName, 150), pincode,
+          city: str(b.city, 80), neededBy: str(b.neededBy, 30) || null,
+          contactPhone: str(b.contactPhone, 20), notes: str(b.notes, 500),
+          status: 'pending_approval', contributions: [],
+          createdAt: now, updatedAt: now };
+        db.requests.push(r);
+        audit(user, 'request.create', `${r.id} ${bloodGroup} x${unitsNeeded} ${pincode}`);
+        save();
+        return send(res, 201, { request: publicRequest(r, user) });
+      }
+      if (parts[1] === 'requests' && parts[2]) {
+        if (needLogin(res, user)) return;
+        const r = db.requests.find(x => x.id === parts[2]);
+        if (!r) return send(res, 404, { error: 'Request not found' });
+        const visible = isAdmin(user) || r.requesterId === user.id ||
+          ['open', 'fulfilled'].includes(r.status);
+        if (!visible) return send(res, 404, { error: 'Request not found' });
+
+        if (req.method === 'GET' && !parts[3])
+          return send(res, 200, { request: publicRequest(r, user) });
+
+        if (req.method === 'POST' && parts[3] === 'cancel') {
+          if (!(isAdmin(user) || r.requesterId === user.id))
+            return send(res, 403, { error: 'Only requester or admin can cancel' });
+          r.status = 'cancelled'; r.updatedAt = new Date().toISOString();
+          audit(user, 'request.cancel', r.id); save();
+          return send(res, 200, { request: publicRequest(r, user) });
+        }
+        if (req.method === 'POST' && parts[3] === 'contributions') {
+          if (!(isAdmin(user) || r.requesterId === user.id))
+            return send(res, 403, { error: 'Only requester or admin can record donor-connect units' });
+          const b = await readBody(req);
+          const units = Math.floor(Number(b.units));
+          if (!(units >= 1 && units <= 50))
+            return send(res, 400, { error: 'Units must be 1-50' });
+          r.contributions ||= [];
+          r.contributions.push({ id: crypto.randomUUID(), units,
+            sourceName: str(b.sourceName, 150) || 'Blood bank',
+            recordedBy: user.email, at: new Date().toISOString() });
+          r.updatedAt = new Date().toISOString();
+          audit(user, 'request.contribution', `${r.id} +${units} from ${str(b.sourceName, 60)}`);
+          maybeFulfil(r, user); save();
+          return send(res, 200, { request: publicRequest(r, user) });
+        }
+        if (req.method === 'POST' && parts[3] === 'respond') {
+          if (r.status !== 'open')
+            return send(res, 400, { error: 'Request is not open for responses' });
+          const donor = donorOf(user.id);
+          if (!donor || !donor.available || !donor.consent)
+            return send(res, 400, { error: 'Register as an available donor first' });
+          if (!canDonate(donor.bloodGroup, r.bloodGroup))
+            return send(res, 400, { error: `${donor.bloodGroup} cannot donate to ${r.bloodGroup}` });
+          if (db.responses.some(x => x.requestId === r.id && x.userId === user.id &&
+              x.stage !== 'withdrawn'))
+            return send(res, 400, { error: 'You have already responded to this request' });
+          const b = await readBody(req);
+          const unitsPledged = Math.min(5, Math.max(1,
+            Math.floor(Number(b.unitsPledged) || 1)));
+          const now = new Date().toISOString();
+          const resp = { id: crypto.randomUUID(), requestId: r.id,
+            donorId: donor.id, userId: user.id, unitsPledged, unitsDonated: 0,
+            stage: 'responded', createdAt: now, updatedAt: now };
+          db.responses.push(resp);
+          audit(user, 'response.create', `${r.id} pledged ${unitsPledged}`);
+          save();
+          return send(res, 201, { response: publicResponse(resp, user, r),
+            request: publicRequest(r, user) });
+        }
+      }
+
+      // ---- Responses (stage transitions) ----
+      if (parts[1] === 'responses' && parts[2] && req.method === 'PUT') {
+        if (needLogin(res, user)) return;
+        const resp = db.responses.find(x => x.id === parts[2]);
+        if (!resp) return send(res, 404, { error: 'Response not found' });
+        const r = db.requests.find(x => x.id === resp.requestId);
+        const b = await readBody(req);
+        const stage = str(b.stage, 20);
+        const isDonor = resp.userId === user.id;
+        const isRequester = r && r.requesterId === user.id;
+        const allowed = {
+          confirmed: isRequester || isAdmin(user),
+          donated: isDonor || isRequester || isAdmin(user),
+          completed: isDonor || isRequester || isAdmin(user),
+          withdrawn: isDonor || isAdmin(user),
+        };
+        if (!(stage in allowed))
+          return send(res, 400, { error: 'Stage must be confirmed, donated, completed or withdrawn' });
+        if (!allowed[stage])
+          return send(res, 403, { error: 'Not allowed to set this stage' });
+        resp.stage = stage;
+        if (['donated', 'completed'].includes(stage))
+          resp.unitsDonated = Math.min(5, Math.max(1,
+            Math.floor(Number(b.unitsDonated) || resp.unitsPledged)));
+        resp.updatedAt = new Date().toISOString();
+        audit(user, 'response.stage', `${resp.id} -> ${stage}`);
+        if (r) maybeFulfil(r, user);
+        save();
+        return send(res, 200, { response: publicResponse(resp, user, r),
+          request: r ? publicRequest(r, user) : null });
+      }
+
+      // ---- Hospitals / blood banks ----
+      if (parts[1] === 'hospitals' && req.method === 'GET' && !parts[2]) {
+        const pincode = url.searchParams.get('pincode') || '';
+        const q = (url.searchParams.get('q') || '').toLowerCase();
+        const type = url.searchParams.get('type') || '';
+        let rows = db.hospitals
+          .filter(h => !type || h.type === type)
+          .filter(h => !q || `${h.name} ${h.city}`.toLowerCase().includes(q))
+          .map(h => ({ ...publicHospital(h),
+            pincodeScore: pincodeScore(pincode, h.pincode) }))
+          .filter(h => !pincode || h.pincodeScore > 0);
+        rows.sort((a, b) => b.pincodeScore - a.pincodeScore ||
+          a.name.localeCompare(b.name));
+        return send(res, 200, { count: rows.length, hospitals: rows.slice(0, 300) });
+      }
+      if (parts[1] === 'hospitals' && req.method === 'POST' && parts[2] === 'import') {
+        if (needLogin(res, user) || needAdmin(res, user)) return;
+        const b = await readBody(req, 2 * 1024 * 1024);
+        const rows = parseCsv(String(b.csv || ''));
+        if (!rows.length) return send(res, 400, { error: 'CSV required: name,type,pincode,city,phone' });
+        const start = /name/i.test(rows[0][0] || '') ? 1 : 0;
+        let added = 0, skipped = 0;
+        for (const row of rows.slice(start)) {
+          const [name, type, pincode, city, phone] = row.map(x => str(x, 150));
+          if (!name || !validPincode(pincode)) { skipped++; continue; }
+          if (db.hospitals.some(h => h.name.toLowerCase() === name.toLowerCase() &&
+              h.pincode === pincode)) { skipped++; continue; }
+          db.hospitals.push({ id: crypto.randomUUID(), name,
+            type: type === 'blood_bank' ? 'blood_bank' : 'hospital',
+            pincode, city: city || '', phone: phone || '',
+            createdAt: new Date().toISOString() });
+          added++;
+        }
+        audit(user, 'hospital.import', `added=${added} skipped=${skipped}`);
+        save();
+        return send(res, 200, { added, skipped, total: db.hospitals.length });
+      }
+      if (parts[1] === 'hospitals' && (req.method === 'POST' || req.method === 'PUT' ||
+          req.method === 'DELETE')) {
+        if (needLogin(res, user) || needAdmin(res, user)) return;
+        if (req.method === 'DELETE') {
+          const before = db.hospitals.length;
+          db.hospitals = db.hospitals.filter(h => h.id !== parts[2]);
+          audit(user, 'hospital.delete', parts[2]); save();
+          return send(res, 200, { ok: db.hospitals.length < before });
+        }
+        const b = await readBody(req);
+        const name = str(b.name, 150), pincode = str(b.pincode, 6);
+        if (!name || !validPincode(pincode))
+          return send(res, 400, { error: 'Name and valid pincode required' });
+        let h = req.method === 'PUT'
+          ? db.hospitals.find(x => x.id === parts[2]) : null;
+        if (req.method === 'PUT' && !h)
+          return send(res, 404, { error: 'Hospital not found' });
+        if (!h) { h = { id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+          db.hospitals.push(h); }
+        Object.assign(h, { name, pincode, city: str(b.city, 80),
+          phone: str(b.phone, 20),
+          type: b.type === 'blood_bank' ? 'blood_bank' : 'hospital' });
+        audit(user, 'hospital.upsert', `${name} ${pincode}`); save();
+        return send(res, 200, { hospital: publicHospital(h) });
+      }
+
+      // ---- Admin ----
+      if (parts[1] === 'admin') {
+        if (needLogin(res, user) || needAdmin(res, user)) return;
+        if (parts[2] === 'overview' && req.method === 'GET')
+          return send(res, 200, {
+            users: db.users.length, donors: db.donors.length,
+            availableDonors: db.donors.filter(d => d.available).length,
+            requests: db.requests.length,
+            pendingApproval: db.requests.filter(r => r.status === 'pending_approval').length,
+            open: db.requests.filter(r => r.status === 'open').length,
+            fulfilled: db.requests.filter(r => r.status === 'fulfilled').length,
+            hospitals: db.hospitals.length, responses: db.responses.length });
+        if (parts[2] === 'requests' && req.method === 'GET') {
+          const status = url.searchParams.get('status') || '';
+          const rows = db.requests.filter(r => !status || r.status === status)
+            .map(r => publicRequest(r, user));
+          return send(res, 200, { count: rows.length, requests: rows });
+        }
+        if (parts[2] === 'requests' && parts[3] && req.method === 'PUT') {
+          const r = db.requests.find(x => x.id === parts[3]);
+          if (!r) return send(res, 404, { error: 'Request not found' });
+          const b = await readBody(req);
+          const action = str(b.action, 20);
+          const next = { approve: 'open', reject: 'rejected',
+            fulfil: 'fulfilled', cancel: 'cancelled', reopen: 'open' }[action];
+          if (!next) return send(res, 400,
+            { error: 'Action must be approve, reject, fulfil, cancel or reopen' });
+          r.status = next; r.updatedAt = new Date().toISOString();
+          audit(user, 'admin.request.' + action, r.id); save();
+          return send(res, 200, { request: publicRequest(r, user) });
+        }
+        if (parts[2] === 'donors' && req.method === 'GET')
+          return send(res, 200, { count: db.donors.length,
+            donors: db.donors.map(d => publicDonor(d, user)) });
+        if (parts[2] === 'audit' && req.method === 'GET') {
+          const limit = Math.min(Number(url.searchParams.get('limit') || 100), AUDIT_MAX);
+          return send(res, 200, { audit: db.audit.slice(-limit).reverse() });
+        }
+        return send(res, 404, { error: 'Not found' });
+      }
+
+      return send(res, 404, { error: 'Not found' });
+    } catch (e) {
+      console.error('api error:', e.message);
+      return send(res, 400, { error: e.message });
+    }
+  }
+
+  const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  const filePath = path.join(PUBLIC_DIR, path.normalize(file));
+  if (!filePath.startsWith(PUBLIC_DIR) || !MIME[path.extname(filePath)])
+    return send(res, 404, { error: 'Not found' });
+  fs.readFile(filePath, (err, content) => {
+    if (err) return send(res, 404, { error: 'Not found' });
+    send(res, 200, content, MIME[path.extname(filePath)]);
+  });
+}
+
+let initPromise = null;
+function init() {
+  if (!initPromise) {
+    initPromise = initDb().catch(e => console.error('DB init failed:', e.message))
+      .then(() => { audit(null, 'app.up',
+        `${db.hospitals.length} hospitals, ${db.donors.length} donors`); save(); });
+  }
+  return initPromise;
+}
+
+if (require.main === module) {
+  const server = http.createServer((req, res) => handle(req, res, ''));
+  init().finally(() => {
+    server.listen(PORT, () =>
+      console.log(`Donor Connect on http://localhost:${PORT}`));
+  });
+}
+
+module.exports = { handle, init, canDonate, pincodeScore, COMPATIBLE_DONORS };
