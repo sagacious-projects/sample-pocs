@@ -27,7 +27,7 @@ $('#create').onsubmit = async (e) => {
   if (!r.ok) { $('#createErr').textContent = data.error; return; }
   e.target.reset(); $('#createPollCard').hidden = true; toast(editingPollId ? '✅ Poll updated' : '🎉 Poll posted!'); editingPollId = null; load(); };
 
-async function vote(id, option, emailEl) {
+async function vote(id, option, emailEl, title) {
   const r = await fetch(`/api/polls/${id}/vote`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ option, voterId, identityChoice: emailEl?.identityChoice, voterEmail: emailEl?.voterEmail || null }),
@@ -35,8 +35,7 @@ async function vote(id, option, emailEl) {
   const data = await r.json();
   if (!r.ok) { alert(data.error); return; }
   voted[id] = option; localStorage.voted = JSON.stringify(voted);
-  toast('✅ Vote recorded — thanks!');
-  load();
+  afterAnswer('poll', title);
 }
 
 function timeLeft(endsAt) {
@@ -58,10 +57,14 @@ async function load() {
   const searchQ = $('#filterGroup').value.trim().toLowerCase();
   if (searchQ && !sharedId) polls = polls.filter(p => p.title.toLowerCase().includes(searchQ));
   polls.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
-  $('#polls').innerHTML = polls.length ? '' : (sharedId ? '<p class="ownnote">This poll link is no longer available.</p>' : '<p>No polls yet. Create your first one above.</p>');
+  const minePolls = polls.filter(p => p.isOwner), partPolls = polls.filter(p => !p.isOwner);
+  $('#polls').innerHTML = sharedId
+    ? (polls.length ? '' : '<p class="ownnote">This poll link is no longer available.</p>')
+    : `<h3 class="sectionhead">Created by me</h3><div id="myPolls">${minePolls.length ? '' : '<p>No polls yet. Create your first one above.</p>'}</div>
+       <h3 class="sectionhead" id="participatedPolls">Participated</h3><div id="partPolls">${partPolls.length ? '' : '<p>Polls you vote in will appear here.</p>'}</div>`;
   for (const p of polls) {
     const div = document.createElement('div');
-    div.className = 'poll';
+    div.className = 'poll'; div.dataset.owner = p.isOwner ? '1' : '0';
     const showResults = p.showStats !== false || !p.open || p.isOwner;
     div.innerHTML = `
       <h3></h3>
@@ -112,11 +115,11 @@ async function load() {
         const idc = typeof emailEl === 'function' ? emailEl() : { identityChoice: 'account' };
         if (!idc) return toast('Please choose how to submit: anonymous, email, or your account');
         if (idc.identityChoice === 'email' && !idc.voterEmail) return toast('Enter your email, or choose anonymous');
-        vote(p.id, i, idc);
+        vote(p.id, i, idc, p.title);
       };
       opts.appendChild(btn);
     });
-    $('#polls').appendChild(div);
+    (sharedId ? $('#polls') : div.dataset.owner === '1' ? $('#myPolls') : $('#partPolls')).appendChild(div);
   }
 }
 $('#filterGroup').oninput = load;
@@ -129,7 +132,8 @@ async function initAuth() {
   if (me) return showApp(me.name, false);
   const sharedPoll = new URLSearchParams(location.search).get('poll');
   const sharedForm = new URLSearchParams(location.search).get('form');
-  if (sharedPoll || sharedForm) {
+  if (sharedPoll || sharedForm) return showShared();
+  if (false) {
     // Shared link: show it directly; identity handled per poll/form.
     document.querySelector('#landing').hidden = true;
     document.querySelector('#app').hidden = false;
@@ -178,6 +182,8 @@ function toast(msg) {
   setTimeout(() => el.classList.remove('show'), 3200);
 }
 function showApp(name, animate = true) {
+  const sp = new URLSearchParams(location.search);
+  if (sp.get('poll') || sp.get('form')) return showShared();
   const landing = document.querySelector('#landing');
   const app = document.querySelector('#app');
   document.querySelector('#whoami').textContent = 'Hi, ' + name + (window.me?.email ? ' (' + window.me.email + ')' : '');
@@ -283,7 +289,11 @@ async function loadForms() {
   if (sharedId) forms = forms.filter(f => f.id === sharedId);
   else if (window.me) forms = forms.filter(f => f.isOwner || f.participated);
   forms.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
-  $('#forms').innerHTML = forms.length ? '' : (sharedId ? '<p class="ownnote">This form link is no longer available.</p>' : '<p>No forms yet. Create your first one above.</p>');
+  const mineForms = forms.filter(f => f.isOwner), partForms = forms.filter(f => !f.isOwner);
+  $('#forms').innerHTML = sharedId
+    ? (forms.length ? '' : '<p class="ownnote">This form link is no longer available.</p>')
+    : `<h3 class="sectionhead">Created by me</h3><div id="myForms">${mineForms.length ? '' : '<p>No forms yet. Create your first one above.</p>'}</div>
+       <h3 class="sectionhead" id="participatedForms">Participated</h3><div id="partForms">${partForms.length ? '' : '<p>Forms you fill will appear here.</p>'}</div>`;
   for (const f of forms) {
     const div = document.createElement('div');
     div.className = 'poll';
@@ -445,10 +455,10 @@ async function loadForms() {
       const data = await r.json();
       if (!r.ok) return toast('⚠️ ' + data.error);
       filledForms[f.id] = true; localStorage.filledForms = JSON.stringify(filledForms);
-      toast('✅ Response submitted — thanks!');
+      afterAnswer('form', f.title);
       loadForms();
     };
-    $('#forms').appendChild(div);
+    (sharedId ? $('#forms') : f.isOwner ? $('#myForms') : $('#partForms')).appendChild(div);
   }
 }
 // Shared form link: show forms view directly.
@@ -623,4 +633,60 @@ function identityPicker(el, mode) {
     return { identityChoice: choice,
       voterEmail: choice === 'email' ? (emailInput?.value.trim() || null) : null };
   };
+}
+
+// After answering: logged-in -> participated section; anonymous -> confirmation, then home in 10s.
+function afterAnswer(kind, title) {
+  if (window.me) {
+    history.replaceState(null, '', '/');
+    document.querySelector('.tabs').hidden = false;
+    document.querySelectorAll('.viewhead').forEach(el => el.hidden = false);
+    document.querySelector('.sharedhead')?.remove();
+    switchTab(kind === 'form');
+    (kind === 'form' ? loadForms() : load()).then(() =>
+      document.querySelector(kind === 'form' ? '#participatedForms' : '#participatedPolls')
+        ?.scrollIntoView({ behavior: 'smooth' }));
+    toast('✅ Answer recorded — see Participated below');
+    return;
+  }
+  document.querySelector('main').innerHTML = `
+    <div class="confirmbox">
+      <div class="confirmicon">✅</div>
+      <h2>Answer recorded</h2>
+      <p>Your response to <b></b> has been saved. Thank you!</p>
+      <p class="small">Taking you home in <span id="countdown">10</span> seconds…</p>
+      <button type="button" onclick="location.href='/'">Go home now</button>
+    </div>`;
+  document.querySelector('.confirmbox b').textContent = title;
+  let n = 10;
+  const iv = setInterval(() => {
+    n--; const el = document.querySelector('#countdown');
+    if (el) el.textContent = n;
+    if (n <= 0) { clearInterval(iv); location.href = '/'; }
+  }, 1000);
+}
+
+// Minimal shared-link view (logged in or not): back home + the one poll/form.
+function showShared() {
+  const sharedPoll = new URLSearchParams(location.search).get('poll');
+  const sharedForm = new URLSearchParams(location.search).get('form');
+  document.querySelector('#landing').hidden = true;
+  document.querySelector('#app').hidden = false;
+  document.querySelector('#whoami').innerHTML = window.me
+    ? 'Hi, ' + window.me.name : '<a href="/" style="color:#4f46e5;font-weight:600">Sign in</a>';
+  document.querySelector('#logout').hidden = !window.me;
+  document.querySelector('.tabs').hidden = true;
+  document.querySelectorAll('.viewhead').forEach(el => el.hidden = true);
+  document.querySelector('#createPollCard').hidden = true;
+  document.querySelector('#createFormCard').hidden = true;
+  document.querySelector('.filters').hidden = true;
+  if (!document.querySelector('.sharedhead')) {
+    const head = document.createElement('div');
+    head.className = 'sharedhead';
+    head.innerHTML = `<a href="/" class="backhome">← Home</a>
+      <h2>${sharedPoll ? "🗳️ You've been invited to vote" : "📝 You've been invited to fill this form"}</h2>
+      <p>Answer below — choose how to submit, nothing is pre-selected.</p>`;
+    document.querySelector('main').prepend(head);
+  }
+  if (sharedForm) { switchTab(true); loadForms(); } else { switchTab(false); load(); }
 }

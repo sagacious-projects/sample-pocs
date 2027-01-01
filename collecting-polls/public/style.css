@@ -154,3 +154,9 @@ button.ghost:hover{transform:none;box-shadow:none;text-decoration:underline}
 .sharedhead{text-align:center;padding:12px 0 4px}
 .sharedhead h2{margin:0 0 6px;font-size:26px;letter-spacing:-.01em}
 .sharedhead p{color:#888;margin:0}
+
+.sectionhead{margin:26px 0 12px;font-size:17px}
+.backhome{display:inline-block;margin-bottom:14px;color:#4f46e5;font-weight:600;text-decoration:none}
+.confirmbox{text-align:center;background:#fff;border:1px solid #eee;border-radius:20px;padding:48px 28px;animation:rise .5s ease both}
+.confirmicon{font-size:52px}.confirmbox h2{margin:12px 0 8px}
+.confirmbox .small{color:#999}
