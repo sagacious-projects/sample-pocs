@@ -75,20 +75,37 @@ async function verifyGoogleToken(credential) {
 
 // Allow only simple formatting tags in rich-text (long) answers.
 function sanitizeHtml(html) {
-  let out = String(html || '').slice(0, 6000);
-  out = out.replace(/<\/?(script|style|iframe|object|embed|form|input|button)[^>]*>/gi, '');
-  out = out.replace(/<(\/?)(b|strong|i|em|u|ul|ol|li|p|br|div|span|a)(\s[^>]*)?>/gi,
-    (m, slash, tag, attrs) => {
-      tag = tag.toLowerCase();
-      if (tag === 'a' && !slash) {
-        const href = (attrs || '').match(/href="([^"]+)"/i);
-        return href && /^https?:\/\//i.test(href[1]) ? `<a href="${href[1]}" target="_blank" rel="noopener">` : '<a>';
-      }
-      return `<${slash}${tag}>`;
-    });
-  out = out.replace(/<(?![a-z/][^>]*>)/g, '&lt;');
-  // Strip any remaining tags not in the allowlist.
-  out = out.replace(/<\/?(?!b>|strong>|i>|em>|u>|ul>|ol>|li>|p>|br>|div>|span>|a[ >])[a-z][^>]*>/gi, '');
+  let out = String(html || '').slice(0, 30000);
+  out = out.replace(/<!--[\s\S]*?-->/g, '');
+  out = out.replace(/<\/?(script|style|iframe|object|embed|form|input|button|link|meta|title|head|svg|math|video|audio|source)[^>]*>/gi, '');
+  const allowed = ['b','strong','i','em','u','s','ul','ol','li','p','br','div','span','a',
+    'h1','h2','h3','h4','blockquote','pre','code','hr','table','thead','tbody','tr','th','td','img','sub','sup'];
+  out = out.replace(/<(\/?)([a-z][a-z0-9]*)(\s[^>]*)?>/gi, (m, slash, tag, attrs) => {
+    tag = tag.toLowerCase();
+    if (!allowed.includes(tag)) return '';
+    if (slash) return `</${tag}>`;
+    attrs = attrs || '';
+    if (tag === 'a') {
+      const href = attrs.match(/href\s*=\s*"([^"]+)"/i) || attrs.match(/href\s*=\s*'([^']+)'/i);
+      return href && /^https?:\/\//i.test(href[1])
+        ? `<a href="${href[1].replace(/"/g,'')}" target="_blank" rel="noopener">` : '<a>';
+    }
+    if (tag === 'img') {
+      const src = attrs.match(/src\s*=\s*"([^"]+)"/i) || attrs.match(/src\s*=\s*'([^']+)'/i);
+      return src && /^https?:\/\//i.test(src[1])
+        ? `<img src="${src[1].replace(/"/g,'')}" alt="" style="max-width:100%">` : '';
+    }
+    // Keep only safe inline styles (alignment, weight, style, decoration, size).
+    const style = attrs.match(/style\s*=\s*"([^"]+)"/i);
+    let keep = '';
+    if (style) {
+      const safe = style[1].split(';').map(s => s.trim()).filter(s =>
+        /^(text-align|font-weight|font-style|text-decoration|font-size|margin-left|padding-left)\s*:/i.test(s) &&
+        !/url|expression|javascript/i.test(s));
+      if (safe.length) keep = ` style="${safe.join('; ')}"`;
+    }
+    return `<${tag}${keep}>`;
+  });
   return out;
 }
 const stripHtml = (html) => String(html || '')

@@ -131,3 +131,12 @@ button.ghost:hover{transform:none;box-shadow:none;text-decoration:underline}
   padding:13px 22px;border-radius:99px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.25);
   opacity:0;transition:all .45s cubic-bezier(.2,.9,.3,1.2);z-index:2000;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+
+.rich h1,.richview h1{font-size:24px}.rich h2,.richview h2{font-size:20px}
+.rich h3,.richview h3{font-size:17px}.rich h4,.richview h4{font-size:15px}
+.rich blockquote,.richview blockquote{border-left:3px solid #e0e7ff;margin:10px 0;padding:4px 14px;color:#555}
+.rich pre,.richview pre{background:#f6f7f9;border-radius:10px;padding:12px;overflow:auto;font-size:13px}
+.rich code,.richview code{background:#f0f0f0;border-radius:5px;padding:1px 5px;font-size:.92em}
+.rich table,.richview table{border-collapse:collapse;margin:10px 0}
+.rich th,.rich td,.richview th,.richview td{border:1px solid #e5e5e5;padding:7px 10px;text-align:left}
+.rich img,.richview img{max-width:100%;border-radius:10px}

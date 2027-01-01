@@ -327,6 +327,14 @@ async function loadForms() {
             </div>
             <div class="answer rich" contenteditable="${done ? 'false' : 'true'}" data-placeholder="Long answer — formatting supported"></div>
           </div>`;
+        const editorEl = block.querySelector('.rich');
+        editorEl.addEventListener('paste', (e) => {
+          const html = e.clipboardData?.getData('text/html');
+          if (!html) return; // plain text paste: browser default
+          e.preventDefault();
+          document.execCommand('insertHTML', false, html); // keep formatting as pasted
+          formEl.dispatchEvent(new Event('input', { bubbles: true }));
+        });
         block.querySelectorAll('.toolbar button').forEach(btn => btn.onclick = () => {
           const editor = block.querySelector('.rich');
           editor.focus();
