@@ -39,39 +39,64 @@ const COMPATIBLE_DONORS = {
 const canDonate = (donorGroup, recipientGroup) =>
   (COMPATIBLE_DONORS[recipientGroup] || []).includes(donorGroup);
 
-// Seed hospitals / blood banks (Hyderabad). Admin can CRUD + CSV-import
+// Approximate map coordinates (for landing map only; verify before travel).
+const HYDERABAD_CENTER = { lat: 17.3850, lng: 78.4867 };
+const PINCODE_CENTROIDS = {
+  '500001': [17.3850, 78.4800], '500003': [17.4390, 78.4980],
+  '500004': [17.4010, 78.4620], '500008': [17.4030, 78.4110],
+  '500012': [17.3710, 78.4780], '500019': [17.4690, 78.3110],
+  '500027': [17.3900, 78.4990], '500028': [17.3950, 78.4330],
+  '500029': [17.3980, 78.4910], '500032': [17.4400, 78.3600],
+  '500033': [17.4270, 78.4120], '500034': [17.4150, 78.4410],
+  '500038': [17.4410, 78.4440], '500044': [17.4030, 78.5120],
+  '500045': [17.4330, 78.4480], '500049': [17.3670, 78.4410],
+  '500055': [17.4650, 78.4280], '500062': [17.3580, 78.5250],
+  '500072': [17.4840, 78.4130], '500074': [17.3480, 78.5510],
+  '500075': [17.3910, 78.3360], '500081': [17.4490, 78.3810],
+  '500082': [17.4260, 78.4530], '500084': [17.4640, 78.3480],
+  '500090': [17.3880, 78.3980], '500091': [17.4750, 78.3750],
+};
+function coordsForPincode(pincode) {
+  const c = PINCODE_CENTROIDS[String(pincode || '')];
+  return c ? { lat: c[0], lng: c[1], locationApprox: true }
+    : { ...HYDERABAD_CENTER, locationApprox: true };
+}
+const validLat = v => Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 90;
+const validLng = v => Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 180;
+
+// Seed hospitals (lat/lng approximate) / blood banks (Hyderabad). Admin can CRUD + CSV-import
 // more; verify phone numbers before relying on them.
 const SEED_HOSPITALS = [
-  ['Apollo Hospitals Jubilee Hills', 'hospital', '500033', 'Hyderabad'],
-  ['CARE Hospitals Banjara Hills', 'hospital', '500034', 'Hyderabad'],
-  ['Yashoda Hospitals Somajiguda', 'hospital', '500082', 'Hyderabad'],
-  ['Yashoda Hospitals Secunderabad', 'hospital', '500003', 'Hyderabad'],
-  ['KIMS Hospitals Secunderabad', 'hospital', '500003', 'Hyderabad'],
-  ['AIG Hospitals Gachibowli', 'hospital', '500032', 'Hyderabad'],
-  ['Continental Hospitals Gachibowli', 'hospital', '500032', 'Hyderabad'],
-  ['Citizens Specialty Hospital Nallagandla', 'hospital', '500019', 'Hyderabad'],
-  ['Rainbow Children\'s Hospital Banjara Hills', 'hospital', '500034', 'Hyderabad'],
-  ['Fernandez Hospital Bogulkunta', 'hospital', '500001', 'Hyderabad'],
-  ['Osmania General Hospital', 'hospital', '500012', 'Hyderabad'],
-  ['Gandhi Hospital Secunderabad', 'hospital', '500003', 'Hyderabad'],
-  ['NIMS Punjagutta', 'hospital', '500082', 'Hyderabad'],
-  ['MNJ Institute of Oncology Red Hills', 'hospital', '500004', 'Hyderabad'],
-  ['Star Hospitals Banjara Hills', 'hospital', '500034', 'Hyderabad'],
-  ['Sunshine Hospitals Secunderabad', 'hospital', '500003', 'Hyderabad'],
-  ['Medicover Hospitals HITEC City', 'hospital', '500081', 'Hyderabad'],
-  ['Prathima Hospitals Kachiguda', 'hospital', '500027', 'Hyderabad'],
-  ['Kamineni Hospitals LB Nagar', 'hospital', '500074', 'Hyderabad'],
-  ['Global Hospitals Lakdikapul', 'hospital', '500004', 'Hyderabad'],
-  ['Indian Red Cross Blood Bank Vidyanagar', 'blood_bank', '500044', 'Hyderabad'],
-  ['Chiranjeevi Charitable Trust Blood Bank Jubilee Hills', 'blood_bank', '500033', 'Hyderabad'],
-  ['NTR Memorial Trust Blood Bank Banjara Hills', 'blood_bank', '500034', 'Hyderabad'],
-  ['Rotary Blood Bank', 'blood_bank', '500001', 'Hyderabad'],
-  ['Thalassemia & Sickle Cell Society Blood Bank', 'blood_bank', '500001', 'Hyderabad'],
-  ['Institute of Preventive Medicine Blood Bank Narayanaguda', 'blood_bank', '500029', 'Hyderabad'],
-  ['Deccan Blood Bank', 'blood_bank', '500001', 'Hyderabad'],
-  ['Sai Blood Bank', 'blood_bank', '500001', 'Hyderabad'],
-  ['Apollo Blood Bank Jubilee Hills', 'blood_bank', '500033', 'Hyderabad'],
-  ['Yashoda Blood Bank Somajiguda', 'blood_bank', '500082', 'Hyderabad'],
+  ['Apollo Hospitals Jubilee Hills', 'hospital', '500033', 'Hyderabad', 17.4156, 78.4125],
+  ['CARE Hospitals Banjara Hills', 'hospital', '500034', 'Hyderabad', 17.4126, 78.4347],
+  ['Yashoda Hospitals Somajiguda', 'hospital', '500082', 'Hyderabad', 17.426, 78.456],
+  ['Yashoda Hospitals Secunderabad', 'hospital', '500003', 'Hyderabad', 17.439, 78.498],
+  ['KIMS Hospitals Secunderabad', 'hospital', '500003', 'Hyderabad', 17.434, 78.498],
+  ['AIG Hospitals Gachibowli', 'hospital', '500032', 'Hyderabad', 17.443, 78.377],
+  ['Continental Hospitals Gachibowli', 'hospital', '500032', 'Hyderabad', 17.417, 78.343],
+  ['Citizens Specialty Hospital Nallagandla', 'hospital', '500019', 'Hyderabad', 17.469, 78.311],
+  ['Rainbow Children\'s Hospital Banjara Hills', 'hospital', '500034', 'Hyderabad', 17.415, 78.441],
+  ['Fernandez Hospital Bogulkunta', 'hospital', '500001', 'Hyderabad', 17.387, 78.479],
+  ['Osmania General Hospital', 'hospital', '500012', 'Hyderabad', 17.371, 78.478],
+  ['Gandhi Hospital Secunderabad', 'hospital', '500003', 'Hyderabad', 17.428, 78.502],
+  ['NIMS Punjagutta', 'hospital', '500082', 'Hyderabad', 17.423, 78.452],
+  ['MNJ Institute of Oncology Red Hills', 'hospital', '500004', 'Hyderabad', 17.397, 78.462],
+  ['Star Hospitals Banjara Hills', 'hospital', '500034', 'Hyderabad', 17.415, 78.437],
+  ['Sunshine Hospitals Secunderabad', 'hospital', '500003', 'Hyderabad', 17.443, 78.485],
+  ['Medicover Hospitals HITEC City', 'hospital', '500081', 'Hyderabad', 17.449, 78.381],
+  ['Prathima Hospitals Kachiguda', 'hospital', '500027', 'Hyderabad', 17.39, 78.499],
+  ['Kamineni Hospitals LB Nagar', 'hospital', '500074', 'Hyderabad', 17.348, 78.551],
+  ['Global Hospitals Lakdikapul', 'hospital', '500004', 'Hyderabad', 17.404, 78.466],
+  ['Indian Red Cross Blood Bank Vidyanagar', 'blood_bank', '500044', 'Hyderabad', 17.403, 78.512],
+  ['Chiranjeevi Charitable Trust Blood Bank Jubilee Hills', 'blood_bank', '500033', 'Hyderabad', 17.431, 78.407],
+  ['NTR Memorial Trust Blood Bank Banjara Hills', 'blood_bank', '500034', 'Hyderabad', 17.419, 78.448],
+  ['Rotary Blood Bank', 'blood_bank', '500001', 'Hyderabad', 17.387, 78.48],
+  ['Thalassemia & Sickle Cell Society Blood Bank', 'blood_bank', '500001', 'Hyderabad', 17.37, 78.47],
+  ['Institute of Preventive Medicine Blood Bank Narayanaguda', 'blood_bank', '500029', 'Hyderabad', 17.398, 78.491],
+  ['Deccan Blood Bank', 'blood_bank', '500001', 'Hyderabad', 17.392, 78.475],
+  ['Sai Blood Bank', 'blood_bank', '500001', 'Hyderabad', 17.385, 78.485],
+  ['Apollo Blood Bank Jubilee Hills', 'blood_bank', '500033', 'Hyderabad', 17.4156, 78.4125],
+  ['Yashoda Blood Bank Somajiguda', 'blood_bank', '500082', 'Hyderabad', 17.426, 78.456],
 ];
 
 function load() {
@@ -88,10 +113,19 @@ function ensureShape() {
   db.hospitals ||= [];  // dc_hospitals [{id,name,type,pincode,city,phone,createdAt}]
   db.audit ||= [];      // dc_audit [{t,actor,action,detail}] — never phones
   if (!db.hospitals.length)
-    db.hospitals = SEED_HOSPITALS.map(([name, type, pincode, city]) => ({
+    db.hospitals = SEED_HOSPITALS.map(([name, type, pincode, city, lat, lng]) => ({
       id: crypto.randomUUID(), name, type, pincode, city, phone: '',
+      lat, lng, locationApprox: true,
       seeded: true, createdAt: new Date().toISOString(),
     }));
+  // Backfill coordinates for entries stored before lat/lng existed.
+  const seedCoords = Object.fromEntries(SEED_HOSPITALS.map(
+    ([name, , , , lat, lng]) => [name.toLowerCase(), { lat, lng }]));
+  for (const h of db.hospitals) {
+    if (validLat(h.lat) && validLng(h.lng)) { h.lat = Number(h.lat); h.lng = Number(h.lng); continue; }
+    const c = seedCoords[String(h.name || '').toLowerCase()] || coordsForPincode(h.pincode);
+    h.lat = c.lat; h.lng = c.lng; h.locationApprox = true;
+  }
 }
 ensureShape();
 
@@ -251,7 +285,60 @@ function publicRequest(req, viewer) {
     createdAt: req.createdAt, updatedAt: req.updatedAt };
 }
 const publicHospital = h => ({ ...h,
+  lat: validLat(h.lat) ? Number(h.lat) : coordsForPincode(h.pincode).lat,
+  lng: validLng(h.lng) ? Number(h.lng) : coordsForPincode(h.pincode).lng,
+  locationApprox: h.locationApprox !== false,
   mapsUrl: mapsLink(`${h.name} ${h.pincode} ${h.city}`) });
+
+// Public live stats for the landing page. Counts + approved open requests
+// only: no patient names, no phones, nothing pending approval.
+function publicStats() {
+  const open = db.requests.filter(r => r.status === 'open');
+  const byGroup = Object.fromEntries(BLOOD_GROUPS.map(g =>
+    [g, { requests: 0, unitsNeeded: 0, unitsRemaining: 0 }]));
+  const byPincode = {}, byArea = {};
+  for (const r of open) {
+    const f = fulfilment(r);
+    byGroup[r.bloodGroup].requests++;
+    byGroup[r.bloodGroup].unitsNeeded += r.unitsNeeded;
+    byGroup[r.bloodGroup].unitsRemaining += f.unitsRemaining;
+    for (const [obj, key] of [[byPincode, r.pincode], [byArea, String(r.pincode).slice(0, 3) + 'xxx']]) {
+      obj[key] ||= { requests: 0, unitsNeeded: 0, unitsRemaining: 0 };
+      obj[key].requests++; obj[key].unitsNeeded += r.unitsNeeded;
+      obj[key].unitsRemaining += f.unitsRemaining;
+    }
+  }
+  const sorted = obj => Object.entries(obj)
+    .map(([key, v]) => ({ key, ...v }))
+    .sort((a, b) => b.requests - a.requests || a.key.localeCompare(b.key));
+  const available = db.donors.filter(d => d.available && d.consent);
+  const availableByGroup = Object.fromEntries(BLOOD_GROUPS.map(g =>
+    [g, available.filter(d => d.bloodGroup === g).length]));
+  return {
+    generatedAt: new Date().toISOString(),
+    openRequests: open.length,
+    unitsNeeded: open.reduce((s, r) => s + r.unitsNeeded, 0),
+    unitsRemaining: open.reduce((s, r) => s + fulfilment(r).unitsRemaining, 0),
+    fulfilledRequests: db.requests.filter(r => r.status === 'fulfilled').length,
+    registeredDonors: db.donors.length,
+    availableDonors: available.length,
+    availableDonorsByGroup: availableByGroup,
+    hospitals: db.hospitals.filter(h => h.type !== 'blood_bank').length,
+    bloodBanks: db.hospitals.filter(h => h.type === 'blood_bank').length,
+    hospitalsAndBloodBanks: db.hospitals.length,
+    requestsByGroup: byGroup,
+    requestsByPincode: sorted(byPincode),
+    requestsByPincodeArea: sorted(byArea),
+    openRequestMarkers: open.map(r => {
+      const c = coordsForPincode(r.pincode);
+      return { id: r.id, bloodGroup: r.bloodGroup, unitsNeeded: r.unitsNeeded,
+        unitsRemaining: fulfilment(r).unitsRemaining,
+        hospitalName: r.hospitalName, pincode: r.pincode, city: r.city,
+        neededBy: r.neededBy, lat: c.lat, lng: c.lng, locationApprox: true,
+        mapsUrl: mapsLink(`${r.hospitalName} ${r.pincode} ${r.city}`) };
+    }),
+  };
+}
 
 // Simple CSV parser (quoted fields supported) for hospital import.
 function parseCsv(text) {
@@ -283,8 +370,8 @@ const SEC_HEADERS = {
   'Referrer-Policy': 'same-origin',
   'Cache-Control': 'no-store, no-cache, must-revalidate',
   'Content-Security-Policy': "default-src 'self'; " +
-    "script-src 'self' https://accounts.google.com; " +
-    "style-src 'self' 'unsafe-inline' https://accounts.google.com; " +
+    "script-src 'self' https://accounts.google.com https://unpkg.com; " +
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com https://unpkg.com; " +
     "img-src 'self' https: data:; connect-src 'self' https://accounts.google.com; " +
     "frame-src https://accounts.google.com https://www.openstreetmap.org",
 };
@@ -335,6 +422,8 @@ async function handle(req, res, basePath = '') {
       if (parts[1] === 'config' && req.method === 'GET')
         return send(res, 200, { googleClientId: GOOGLE_CLIENT_ID || null,
           bloodGroups: BLOOD_GROUPS, compatibleDonors: COMPATIBLE_DONORS });
+      if (parts[1] === 'stats' && req.method === 'GET')
+        return send(res, 200, publicStats());
       if (parts[1] === 'me' && req.method === 'GET')
         return send(res, 200, user ? { ...publicUser(user),
           donor: donorOf(user.id) ? publicDonor(donorOf(user.id), user) : null } : null);
@@ -582,17 +671,20 @@ async function handle(req, res, basePath = '') {
         if (needLogin(res, user) || needAdmin(res, user)) return;
         const b = await readBody(req, 2 * 1024 * 1024);
         const rows = parseCsv(String(b.csv || ''));
-        if (!rows.length) return send(res, 400, { error: 'CSV required: name,type,pincode,city,phone' });
+        if (!rows.length) return send(res, 400, { error: 'CSV required: name,type,pincode,city,phone[,lat,lng]' });
         const start = /name/i.test(rows[0][0] || '') ? 1 : 0;
         let added = 0, skipped = 0;
         for (const row of rows.slice(start)) {
-          const [name, type, pincode, city, phone] = row.map(x => str(x, 150));
+          const [name, type, pincode, city, phone, latRaw, lngRaw] = row.map(x => str(x, 150));
           if (!name || !validPincode(pincode)) { skipped++; continue; }
           if (db.hospitals.some(h => h.name.toLowerCase() === name.toLowerCase() &&
               h.pincode === pincode)) { skipped++; continue; }
+          const c = (validLat(latRaw) && validLng(lngRaw) && latRaw !== '')
+            ? { lat: Number(latRaw), lng: Number(lngRaw), locationApprox: false }
+            : coordsForPincode(pincode);
           db.hospitals.push({ id: crypto.randomUUID(), name,
             type: type === 'blood_bank' ? 'blood_bank' : 'hospital',
-            pincode, city: city || '', phone: phone || '',
+            pincode, city: city || '', phone: phone || '', ...c,
             createdAt: new Date().toISOString() });
           added++;
         }
@@ -619,9 +711,16 @@ async function handle(req, res, basePath = '') {
           return send(res, 404, { error: 'Hospital not found' });
         if (!h) { h = { id: crypto.randomUUID(), createdAt: new Date().toISOString() };
           db.hospitals.push(h); }
+        const hasCoords = b.lat !== undefined && b.lat !== '' &&
+          validLat(b.lat) && validLng(b.lng);
+        if (b.lat !== undefined && b.lat !== '' && !hasCoords)
+          return send(res, 400, { error: 'Valid lat/lng required' });
         Object.assign(h, { name, pincode, city: str(b.city, 80),
           phone: str(b.phone, 20),
-          type: b.type === 'blood_bank' ? 'blood_bank' : 'hospital' });
+          type: b.type === 'blood_bank' ? 'blood_bank' : 'hospital',
+          ...(hasCoords
+            ? { lat: Number(b.lat), lng: Number(b.lng), locationApprox: false }
+            : (validLat(h.lat) ? {} : coordsForPincode(pincode))) });
         audit(user, 'hospital.upsert', `${name} ${pincode}`); save();
         return send(res, 200, { hospital: publicHospital(h) });
       }
@@ -702,4 +801,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handle, init, canDonate, pincodeScore, COMPATIBLE_DONORS };
+module.exports = { handle, init, canDonate, pincodeScore, COMPATIBLE_DONORS, coordsForPincode, publicStats };

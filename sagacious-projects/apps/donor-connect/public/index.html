@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Donor Connect</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -22,6 +24,24 @@
       <button id="logout" class="ghost smallbtn" type="button" hidden>Sign out</button>
     </div>
   </header>
+
+
+  <section id="landing" aria-label="Live overview">
+    <div class="landinghead">
+      <h2>Live near Hyderabad</h2>
+      <button type="button" id="locateBtn" class="ghost smallbtn">📍 Use my location</button>
+    </div>
+    <div id="statCards" class="statgrid"><p class="empty">Loading live stats…</p></div>
+    <div id="groupStats" class="chips" aria-label="Requests and donors by blood group"></div>
+    <div id="areaStats" class="meta"></div>
+    <div id="map" role="application" aria-label="Map of hospitals, blood banks and open blood requests"></div>
+    <p class="hint" id="mapNote">🔴 open request (approx. by pincode) · 🏥 hospital ·
+      🏦 blood bank · locations approximate — verify before travelling.</p>
+    <div class="nearestgrid">
+      <div><h3 id="nearestHospTitle">Hospitals &amp; blood banks</h3><div id="nearestHospitals"></div></div>
+      <div><h3 id="nearestReqTitle">Open requests</h3><div id="nearestRequests"></div></div>
+    </div>
+  </section>
 
   <nav class="tabs" id="tabs">
     <button type="button" data-tab="requests" class="tab active">Requests</button>
@@ -112,8 +132,10 @@
     <pre id="auditBox" class="logbox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Donor Connect · Sagacious Projects · v0.1</footer>
+<footer class="sitefoot">Donor Connect · Sagacious Projects · v0.2</footer>
 <div id="toast"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="app.js"></script>
 </body>
 </html>

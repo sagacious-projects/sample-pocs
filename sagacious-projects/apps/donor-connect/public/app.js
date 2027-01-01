@@ -72,6 +72,117 @@ function needLogin() {
   return true;
 }
 
+// ---- Landing: live stats + map ----
+let map = null, mapLayers = [], userPos = null, landingData = null;
+const HYD = { lat: 17.3850, lng: 78.4867 };
+function haversineKm(a, b) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+const distLabel = km => km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km';
+function nearestList(items, pos, render) {
+  return items.filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lng))
+    .map(x => ({ ...x, km: haversineKm(pos, x) }))
+    .sort((a, b) => a.km - b.km).slice(0, 5).map(render).join('') ||
+    '<p class="empty">None yet.</p>';
+}
+function renderNearest() {
+  if (!landingData) return;
+  const pos = userPos || HYD;
+  const where = userPos ? 'near you' : 'from Hyderabad centre';
+  $('#nearestHospTitle').textContent = `Hospitals & blood banks ${where}`;
+  $('#nearestReqTitle').textContent = `Open requests ${where}`;
+  $('#nearestHospitals').innerHTML = nearestList(landingData.hospitals, pos, h =>
+    `<div class="near">${h.type === 'blood_bank' ? '🏦' : '🏥'} <b>${esc(h.name)}</b>
+     <div class="meta">${esc(h.pincode)} · ${distLabel(h.km)} ·
+     <a href="${esc(h.mapsUrl)}" target="_blank" rel="noopener">Map ↗</a></div></div>`);
+  $('#nearestRequests').innerHTML = nearestList(landingData.stats.openRequestMarkers, pos, r =>
+    `<div class="near">🩸 <b>${esc(r.bloodGroup)}</b> · ${r.unitsRemaining}/${r.unitsNeeded} unit(s) still needed
+     <div class="meta">${esc(r.hospitalName)} · ${esc(r.pincode)} · ~${distLabel(r.km)} (approx.) ·
+     <a href="${esc(r.mapsUrl)}" target="_blank" rel="noopener">Map ↗</a></div></div>`);
+}
+function pinIcon(cls, label) {
+  return L.divIcon({ className: '', html: `<div class="pin ${cls}">${esc(label)}</div>`,
+    iconSize: [34, 30], iconAnchor: [17, 15] });
+}
+function renderMap() {
+  const el = $('#map');
+  if (!window.L) { // CDN blocked/offline: list fallback still works
+    el.innerHTML = '<div class="mapfallback">Map could not load — use the lists below.</div>';
+    return;
+  }
+  if (!map) {
+    map = L.map(el).setView([HYD.lat, HYD.lng], 11);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map);
+  }
+  mapLayers.forEach(l => l.remove()); mapLayers = [];
+  const add = (lat, lng, icon, html) => {
+    const m = L.marker([lat, lng], { icon }).addTo(map).bindPopup(html);
+    mapLayers.push(m); return m;
+  };
+  for (const h of landingData.hospitals)
+    if (Number.isFinite(h.lat))
+      add(h.lat, h.lng, pinIcon(h.type === 'blood_bank' ? 'bank' : 'hosp',
+        h.type === 'blood_bank' ? '🏦' : '🏥'),
+        `<b>${esc(h.name)}</b><br>${h.type === 'blood_bank' ? 'Blood bank' : 'Hospital'}` +
+        ` · ${esc(h.pincode)} ${esc(h.city || '')}` +
+        (h.phone ? `<br>📞 ${esc(h.phone)}` : '') +
+        `<br><a href="${esc(h.mapsUrl)}" target="_blank" rel="noopener">Open in maps ↗</a>`);
+  for (const r of landingData.stats.openRequestMarkers)
+    add(r.lat, r.lng, pinIcon('req', r.bloodGroup),
+      `<b>🩸 ${esc(r.bloodGroup)} — ${r.unitsRemaining}/${r.unitsNeeded} unit(s) still needed</b>` +
+      `<br>${esc(r.hospitalName)} · ${esc(r.pincode)} (approx. location)` +
+      (r.neededBy ? `<br>Needed by ${esc(String(r.neededBy).replace('T', ' '))}` : '') +
+      `<br>Sign in below to volunteer.`);
+  if (userPos) add(userPos.lat, userPos.lng, pinIcon('me', '📍'), 'You are here');
+  setTimeout(() => map.invalidateSize(), 100);
+}
+async function loadLanding() {
+  try {
+    const [stats, hosp] = await Promise.all([api('/api/stats'), api('/api/hospitals')]);
+    landingData = { stats, hospitals: hosp.hospitals };
+    const cards = [
+      [stats.openRequests, 'open requests'],
+      [stats.unitsRemaining, `units still needed (of ${stats.unitsNeeded})`],
+      [stats.availableDonors, `available donors (${stats.registeredDonors} registered)`],
+      [stats.hospitalsAndBloodBanks, `hospitals & blood banks (${stats.bloodBanks} blood banks)`],
+      [stats.fulfilledRequests, 'requests fulfilled'],
+    ];
+    $('#statCards').innerHTML = cards.map(([n, label]) =>
+      `<div class="stat"><b>${n}</b><span>${esc(label)}</span></div>`).join('');
+    $('#groupStats').innerHTML = GROUPS.map(g => {
+      const r = stats.requestsByGroup[g] || { requests: 0, unitsRemaining: 0 };
+      return `<span class="chip"><b>${g}</b> ${r.requests} req · ${r.unitsRemaining} units · ` +
+        `${stats.availableDonorsByGroup[g] || 0} donors</span>`;
+    }).join('');
+    $('#areaStats').textContent = stats.requestsByPincodeArea.length
+      ? 'Open requests by pincode area: ' + stats.requestsByPincodeArea
+          .map(a => `${a.key} — ${a.requests} (${a.unitsRemaining} units)`).join(' · ')
+      : 'No open requests right now.';
+    renderMap(); renderNearest();
+  } catch (e) {
+    $('#statCards').innerHTML = '<p class="empty">Live stats unavailable right now.</p>';
+    $('#map').innerHTML = '<div class="mapfallback">Map unavailable — see hospitals list below.</div>';
+  }
+}
+$('#locateBtn').onclick = () => {
+  if (!navigator.geolocation) return toast('Location not supported on this device');
+  toast('Finding your location…');
+  navigator.geolocation.getCurrentPosition(pos => {
+    userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    if (map) { map.setView([userPos.lat, userPos.lng], 13); renderMap(); }
+    renderNearest();
+    toast('Showing nearest to you');
+  }, () => toast('Location permission denied — showing Hyderabad centre'),
+  { timeout: 10000, maximumAge: 300000 });
+};
+
 // ---- Tabs ----
 $('#tabs').addEventListener('click', e => {
   const btn = e.target.closest('[data-tab]');
@@ -279,9 +390,10 @@ $('#importForm').onsubmit = async e => {
   } catch (err) { toast(err.message); }
 };
 
-function loadAll() { loadRequests(); loadHospitals(); if (me?.role === 'admin') loadAdmin(); }
+function loadAll() { loadLanding(); loadRequests(); loadHospitals(); if (me?.role === 'admin') loadAdmin(); }
 fillGroups($('#reqGroup'), 'Donor group (any)');
 fillGroups($('#donorForGroup'), 'For patient group (any)');
 fillGroups(document.querySelector('#requestForm [name=bloodGroup]'));
 fillGroups(document.querySelector('#donorForm [name=bloodGroup]'));
 initAuth().then(loadAll);
+setInterval(loadLanding, 60000); // keep landing stats/map live

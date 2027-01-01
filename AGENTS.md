@@ -51,13 +51,13 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   keeps its **own** Render service/URL
   (https://collecting-polls.onrender.com, footer v1.0). Do not move or
   rename it; shared links depend on it. The gateway only links to it.
-- **Gateway** (`sagacious-projects/`, footer v0.10): one Render free
+- **Gateway** (`sagacious-projects/`, footer v0.11): one Render free
   service serving newer POCs under paths, sharing one Google OAuth
   origin/client and one Neon database (separate state table per app):
   - `/` — project index
   - `/trading-analyst/` — Trading Analyst (footer v0.1)
   - `/deals-scanner/` — Deals Scanner (footer v0.2)
-  - `/donor-connect/` — Donor Connect (footer v0.1)
+  - `/donor-connect/` — Donor Connect (footer v0.2)
   - `/<future-poc>/` — future POCs mount the same way
 - Mounting contract for a POC: `server.js` exports
   `handle(req, res, basePath)` and `init()`, still runs standalone
@@ -122,7 +122,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   local Muse scanner. State table `app_state_deals`. Detailed README in
   the folder.
 
-### Donor Connect (`sagacious-projects/apps/donor-connect/`, v0.1, via gateway)
+### Donor Connect (`sagacious-projects/apps/donor-connect/`, v0.2, via gateway)
 
 - Blood donor/request matching: donor registration (blood group,
   pincode, private phone, availability, consent), blood requests
@@ -131,7 +131,9 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   stages (responded/confirmed/donated/completed/withdrawn),
   multi-donor + blood-bank fulfilment tracking, seeded Hyderabad
   hospitals/blood banks with admin CRUD + CSV import, OpenStreetMap
-  links, audit log. JSON API designed for future iOS/Android apps.
+  links, live landing stats + Leaflet/OpenStreetMap map
+  (hospital/blood-bank markers, open-request markers approx. by pincode,
+  geolocation nearest lists, public `GET /api/stats`), audit log. JSON API designed for future iOS/Android apps.
   State table `app_state_donorconnect`; logical `dc_` table prefix
   documented in the folder README with the real-tables migration path.
 

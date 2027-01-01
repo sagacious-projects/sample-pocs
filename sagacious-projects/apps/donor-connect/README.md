@@ -6,7 +6,7 @@ donors**, contacts stay private until a donor volunteers, and fulfilment
 is tracked unit by unit (donor pledges + blood-bank contributions).
 
 - Live (after deploy): https://sagacious-projects.onrender.com/donor-connect/
-- Footer version: v0.1 (increment every deploy)
+- Footer version: v0.2 (increment every deploy)
 - Testing/draft notice stays in the UI until the owner says otherwise.
   In a real emergency, call the hospital / blood bank directly.
 
@@ -35,9 +35,21 @@ is tracked unit by unit (donor pledges + blood-bank contributions).
 - **Hospitals & blood banks**: ~30 seeded Hyderabad entries with
   pincodes (verify phones before relying on them), public search by
   name/pincode/type, admin CRUD + CSV import
-  (`name,type,pincode,city,phone`; type `hospital` or `blood_bank`).
-- **Maps**: OpenStreetMap search links per request/hospital (no API
-  key, nothing embedded that needs a key).
+  (`name,type,pincode,city,phone[,lat,lng]`; type `hospital` or
+  `blood_bank`; missing coordinates fall back to pincode centroid).
+- **Landing (live, public)**: stat cards (open requests, units still
+  needed, available/registered donors, hospitals & blood banks,
+  fulfilled), per-blood-group chips (requests / units / available
+  donors), open requests by pincode area, and a Leaflet +
+  OpenStreetMap-tile map (CDN, no API key; list fallback if the CDN is
+  blocked). Hospital/blood-bank markers use approximate seeded
+  lat/lng; open-request markers are approximate by pincode centroid
+  (Hyderabad-centre fallback). "Use my location" (browser geolocation,
+  never sent to the server) centres the map and sorts nearest
+  hospitals/blood banks and open requests by distance. Stats refresh
+  every 60 seconds. Public stats expose counts and approved open
+  requests only — no patient names, no phones, nothing pending
+  approval.
 - **Admin** (`nithin.krishna.t@gmail.com`): overview counts, approve /
   reject / fulfil / cancel / reopen requests, donor list, hospital
   CRUD/import, audit log.
@@ -56,6 +68,7 @@ today; mobile apps will later send the Google ID token to
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | GET | `/config` | public | Google client id, blood groups, compatibility |
+| GET | `/stats` | public | live landing stats + open-request map markers (no private data) |
 | GET | `/me` | any | current user + own donor profile, or null |
 | POST | `/auth/google` `{credential}` | public | sign in |
 | POST | `/auth/logout` | user | sign out |
