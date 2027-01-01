@@ -5,6 +5,7 @@ const BASE = location.pathname === '/trading-analyst' ||
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let me = null;
+let activeGroupId = null;
 let toastTimer;
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -78,31 +79,37 @@ async function loadMasterNote() {
   };
 }
 
-$('#newGroupBtn').onclick = () => {
-  const card = $('#createGroup');
-  card.hidden = !card.hidden;
-  if (!card.hidden) card.querySelector('input').focus();
-};
-$('#createGroup').onsubmit = async (e) => {
-  e.preventDefault();
-  const name = new FormData(e.target).get('name');
-  const r = await fetch(BASE + '/api/groups', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
-  const d = await r.json();
-  if (!r.ok) { $('#createGroupErr').textContent = d.error; return; }
-  e.target.reset(); e.target.hidden = true;
-  toast('Group created'); loadGroups();
-};
 
 async function loadGroups() {
   const d = await (await fetch(BASE + '/api/groups')).json();
-  const box = $('#groups');
-  if (!d.groups?.length) {
-    box.innerHTML = '<p class="empty">No groups yet. Create your first watchlist group above.</p>';
-    return;
+  const groups = d.groups || [];
+  if (!groups.some(g => g.id === activeGroupId)) activeGroupId = groups[0]?.id || null;
+  const tabs = $('#tabs');
+  tabs.innerHTML = '';
+  for (const g of groups) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tab' + (g.id === activeGroupId ? ' active' : '');
+    b.textContent = g.name; b.setAttribute('role', 'tab');
+    b.onclick = () => { activeGroupId = g.id; loadGroups(); };
+    tabs.appendChild(b);
   }
+  const add = document.createElement('button');
+  add.type = 'button'; add.className = 'tab newtab'; add.textContent = '+ New tab';
+  add.onclick = async () => {
+    const name = prompt('New tab name', 'Group ' + (groups.length + 1));
+    if (!name?.trim()) return;
+    const r = await fetch(BASE + '/api/groups', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+    const res = await r.json();
+    if (!r.ok) return toast(res.error || 'Could not create');
+    activeGroupId = res.group.id; toast('Tab created'); loadGroups();
+  };
+  tabs.appendChild(add);
+  const box = $('#groups');
   box.innerHTML = '';
-  for (const g of d.groups) box.appendChild(groupEl(g));
+  const active = groups.find(g => g.id === activeGroupId);
+  if (active) box.appendChild(groupEl(active));
+  else box.innerHTML = '<p class="empty">No groups yet — tap + New tab.</p>';
 }
 function groupEl(g) {
   const div = document.createElement('section');
@@ -119,8 +126,8 @@ function groupEl(g) {
     <div class="grouphead">
       <h3>${esc(g.name)}</h3>
       <div class="groupactions">
-        <button type="button" class="ghost smallbtn" data-rename>Rename</button>
-        <button type="button" class="ghost smallbtn" data-delete>Delete group</button>
+        <button type="button" class="iconbtn" data-rename title="Rename" aria-label="Rename">✏️</button>
+        <button type="button" class="iconbtn" data-delete title="Delete group" aria-label="Delete group">🗑️</button>
       </div>
     </div>
     ${g.stocks.length ? `<table>

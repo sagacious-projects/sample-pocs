@@ -33,23 +33,13 @@
     </div>
   </header>
   <main>
-    <div class="viewhead">
-      <h2>My watchlist groups</h2>
-      <button type="button" id="newGroupBtn">+ New group</button>
-    </div>
-    <form id="createGroup" class="card" hidden>
-      <label>Group name
-        <input name="name" required maxlength="80" placeholder="e.g. Long-term, Banking, Watch closely">
-      </label>
-      <button type="submit">Create group</button>
-      <p class="err" id="createGroupErr"></p>
-    </form>
     <p class="small" id="masterNote"></p>
+    <div id="tabs" class="tabs" role="tablist"></div>
     <div id="groups"></div>
   </main>
 </section>
 
-<footer class="sitefoot">Trading Analyst · Prices via Yahoo Finance, refreshed every 10 minutes · v0.2</footer>
+<footer class="sitefoot">Trading Analyst · Prices via Yahoo Finance, refreshed every 10 minutes · v0.3</footer>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>
