@@ -55,6 +55,9 @@ async function load() {
   const sharedId = new URLSearchParams(location.search).get('poll');
   if (sharedId) polls = polls.filter(p => p.id === sharedId);
   else if (window.me) polls = polls.filter(p => p.isOwner);
+  const searchQ = $('#filterGroup').value.trim().toLowerCase();
+  if (searchQ && !sharedId) polls = polls.filter(p => p.title.toLowerCase().includes(searchQ));
+  polls.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
   $('#polls').innerHTML = polls.length ? '' : '<p>No polls yet.</p>';
   for (const p of polls) {
     const div = document.createElement('div');
@@ -68,12 +71,15 @@ async function load() {
       <div class="sharerow"><input readonly value="${location.origin}/?poll=${p.id}">
       <button type="button" class="ghost copyLink">Copy share link</button></div>
       <div class="identity"></div><div class="opts"></div>
-      ${p.isOwner ? '<button type="button" class="ghost editBtn">✏️ Edit</button> · ' : ''}
+      ${p.isOwner ? '<button type="button" class="ghost editBtn">✏️ Edit</button> · <button type="button" class="ghost dupBtn">Duplicate</button> · ' + (p.open ? '<button type="button" class="ghost closeBtn">Close now</button> · ' : '') : ''}
       <a href="/api/polls/${p.id}/export.csv">Export CSV</a>`;
     div.querySelector('h3').textContent = p.title;
     div.querySelector('.grp').textContent = p.targetGroup;
     div.querySelector('.desc').textContent = p.description;
     const eb = div.querySelector('.editBtn'); if (eb) eb.onclick = () => editPoll(p);
+    const qb = div.querySelector('.qrBtn'); if (qb) qb.onclick = () => { div.querySelector('.qrbox').hidden = !div.querySelector('.qrbox').hidden; };
+    const db2 = div.querySelector('.dupBtn'); if (db2) db2.onclick = async () => { await fetch(`/api/polls/${p.id}/duplicate`, {method:'POST'}); toast('Duplicated'); load(); };
+    const cb = div.querySelector('.closeBtn'); if (cb) cb.onclick = async () => { if (confirm('Close this poll now?')) { await fetch(`/api/polls/${p.id}/close`, {method:'POST'}); toast('Poll closed'); load(); } };
     div.querySelector('.copyLink').onclick = async (e) => {
       await navigator.clipboard.writeText(location.origin + '/?poll=' + p.id);
       toast('🔗 Share link copied');
@@ -255,6 +261,7 @@ async function loadForms() {
   const sharedId = new URLSearchParams(location.search).get('form');
   if (sharedId) forms = forms.filter(f => f.id === sharedId);
   else if (window.me) forms = forms.filter(f => f.isOwner);
+  forms.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
   $('#forms').innerHTML = forms.length ? '' : '<p>No forms yet.</p>';
   for (const f of forms) {
     const div = document.createElement('div');
@@ -271,6 +278,8 @@ async function loadForms() {
       <div class="formlayout"><div class="progressrail"></div><form class="fillform"></form></div>
       <div class="pagenav"></div>
       ${f.isOwner ? `<button type="button" class="ghost editFormBtn">✏️ Edit</button> ·
+        <button type="button" class="ghost dupFormBtn">Duplicate</button> ·
+        ${f.open ? '<button type="button" class="ghost closeFormBtn">Close now</button> ·' : ''}
         <a href="/api/forms/${f.id}/export.csv">Export responses CSV</a>
         <div class="responses">${(f.responses || []).map(r => `
           <div class="response"><b>${esc(r.voterName || 'Anonymous')}</b>
@@ -282,6 +291,9 @@ async function loadForms() {
               : esc(r.answers[qi] || '')}</p>`).join('')}
           </div>`).join('') || '<p>No responses yet.</p>'}</div>` : ''}`;
     const efb = div.querySelector('.editFormBtn'); if (efb) efb.onclick = () => editForm(f);
+    const qfb = div.querySelector('.qrBtn'); if (qfb) qfb.onclick = () => { div.querySelector('.qrbox').hidden = !div.querySelector('.qrbox').hidden; };
+    const dfb = div.querySelector('.dupFormBtn'); if (dfb) dfb.onclick = async () => { await fetch(`/api/forms/${f.id}/duplicate`, {method:'POST'}); toast('Duplicated'); loadForms(); };
+    const cfb = div.querySelector('.closeFormBtn'); if (cfb) cfb.onclick = async () => { if (confirm('Close this form now?')) { await fetch(`/api/forms/${f.id}/close`, {method:'POST'}); toast('Form closed'); loadForms(); } };
     div.querySelector('.copyLink').onclick = async () => {
       await navigator.clipboard.writeText(location.origin + '/?form=' + f.id);
       toast('🔗 Share link copied');

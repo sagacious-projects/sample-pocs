@@ -147,3 +147,6 @@ button.ghost:hover{transform:none;box-shadow:none;text-decoration:underline}
 .modalbox{background:#fff;border-radius:18px;padding:26px;max-width:420px;width:100%;animation:rise .35s ease both}
 .modalbox h3{margin-top:0}.modalbtns{display:flex;justify-content:flex-end;gap:14px;align-items:center}
 .versiontag{background:#f0f0f0;color:#666;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700}
+
+.waShare{color:#16a34a;font-weight:600;text-decoration:none;padding:6px 4px}
+.qrbox{text-align:center;padding:12px}.qrbox img{border:1px solid #eee;border-radius:12px}

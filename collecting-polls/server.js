@@ -301,6 +301,24 @@ const server = http.createServer(async (req, res) => {
       save(db);
       return send(res, 200, publicPoll(poll, req));
     }
+    if (req.method === 'POST' && parts[3] === 'duplicate') {
+      const user = sessionUser(req);
+      if (!user || (poll.ownerId !== user.id && poll.ownerEmail?.toLowerCase() !== user.email?.toLowerCase()))
+        return send(res, 403, { error: 'Only the creator can duplicate' });
+      const copy = { ...poll, id: crypto.randomBytes(4).toString('hex'),
+        title: poll.title + ' (copy)', votes: [], version: 1, history: [],
+        createdAt: new Date().toISOString(),
+        endsAt: new Date(Date.now() + 7 * 864e5).toISOString() };
+      db.polls.push(copy); save(db);
+      return send(res, 201, publicPoll(copy, req));
+    }
+    if (req.method === 'POST' && parts[3] === 'close') {
+      const user = sessionUser(req);
+      if (!user || (poll.ownerId !== user.id && poll.ownerEmail?.toLowerCase() !== user.email?.toLowerCase()))
+        return send(res, 403, { error: 'Only the creator can close' });
+      poll.endsAt = new Date().toISOString(); save(db);
+      return send(res, 200, publicPoll(poll, req));
+    }
     if (req.method === 'POST' && parts[3] === 'vote') {
       if (!isOpen(poll)) return send(res, 400, { error: 'This poll has closed' });
       const b = await readBody(req);
@@ -444,6 +462,24 @@ const server = http.createServer(async (req, res) => {
       form.questionsPerPage = [1,2,3,4,5].includes(Number(b.questionsPerPage)) ? Number(b.questionsPerPage) : 0;
       form.version = (form.version || 1) + 1;
       save(db);
+      return send(res, 200, publicForm(form, req));
+    }
+    if (req.method === 'POST' && parts[3] === 'duplicate') {
+      const user = sessionUser(req);
+      if (!user || (form.ownerId !== user.id && form.ownerEmail?.toLowerCase() !== user.email?.toLowerCase()))
+        return send(res, 403, { error: 'Only the creator can duplicate' });
+      const copy = { ...form, id: crypto.randomBytes(4).toString('hex'),
+        title: form.title + ' (copy)', responses: [], version: 1, history: [],
+        createdAt: new Date().toISOString(),
+        endsAt: new Date(Date.now() + 7 * 864e5).toISOString() };
+      db.forms.push(copy); save(db);
+      return send(res, 201, publicForm(copy, req));
+    }
+    if (req.method === 'POST' && parts[3] === 'close') {
+      const user = sessionUser(req);
+      if (!user || (form.ownerId !== user.id && form.ownerEmail?.toLowerCase() !== user.email?.toLowerCase()))
+        return send(res, 403, { error: 'Only the creator can close' });
+      form.endsAt = new Date().toISOString(); save(db);
       return send(res, 200, publicForm(form, req));
     }
     if (req.method === 'POST' && parts[3] === 'respond') {
