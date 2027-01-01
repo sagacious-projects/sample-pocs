@@ -54,7 +54,7 @@ async function load() {
   let polls = await (await fetch('/api/polls?' + q)).json();
   const sharedId = new URLSearchParams(location.search).get('poll');
   if (sharedId) polls = polls.filter(p => p.id === sharedId);
-  $('#polls').innerHTML = polls.length ? '' : '<p>No polls yet — create the first one above.</p>';
+  $('#polls').innerHTML = polls.length ? '' : '<p>No polls yet.</p>';
   for (const p of polls) {
     const div = document.createElement('div');
     div.className = 'poll';
@@ -80,11 +80,11 @@ async function load() {
     if (!p.open) {
       identity.innerHTML = `<p class="closednote">🔒 This poll has closed — it ended on ${new Date(p.endsAt).toLocaleString()}. No more votes can be submitted.</p>`;
     } else if (p.isOwner) {
-      identity.innerHTML = '<p class="ownnote">👑 Your poll — share the link above. Creators cannot vote on their own poll.</p>';
+      identity.innerHTML = '<p class="ownnote">👑 Your poll — share the link.</p>';
     } else if (p.voterMode === 'google' && !window.me) {
-      identity.innerHTML = '<p class="ownnote">🔐 Google sign-in is required to vote on this poll. <button type="button" class="ghost" onclick="location.href=\'/\'">Sign in</button></p>';
+      identity.innerHTML = '<p class="ownnote">🔐 Sign in to vote. <button type="button" class="ghost" onclick="location.href=\'/\'">Sign in</button></p>';
     } else if (!window.me) {
-      identity.innerHTML = '<label class="emaillabel">Your email (optional — or vote anonymously) <input type="email" placeholder="you@example.com"></label>';
+      identity.innerHTML = '<label class="emaillabel">Email (optional) <input type="email" placeholder="you@example.com"></label>';
       emailEl = identity.querySelector('input');
     }
     const opts = div.querySelector('.opts');
@@ -191,7 +191,7 @@ function questionBuilder() {
   div.className = 'qbuilder';
   div.innerHTML = `
     <label>Question <span class="count"></span>
-      <textarea class="qtext" rows="2" maxlength="500" required placeholder="Your question (up to 500 characters)"></textarea></label>
+      <textarea class="qtext" rows="2" maxlength="500" required placeholder="Your question"></textarea></label>
     <label>Answer type
       <select class="qtype">
         <option value="radio">Multiple choice (radio buttons)</option>
@@ -250,7 +250,7 @@ async function loadForms() {
   let forms = await (await fetch('/api/forms')).json();
   const sharedId = new URLSearchParams(location.search).get('form');
   if (sharedId) forms = forms.filter(f => f.id === sharedId);
-  $('#forms').innerHTML = forms.length ? '' : '<p>No forms yet — create the first one above.</p>';
+  $('#forms').innerHTML = forms.length ? '' : '<p>No forms yet.</p>';
   for (const f of forms) {
     const div = document.createElement('div');
     div.className = 'poll';
@@ -273,11 +273,11 @@ async function loadForms() {
     const identity = div.querySelector('.identity');
     let emailEl = null;
     if (!f.open) identity.innerHTML = `<p class="closednote">🔒 This form has closed — it ended on ${new Date(f.endsAt).toLocaleString()}. No more responses can be submitted.</p>`;
-    else if (f.isOwner) identity.innerHTML = '<p class="ownnote">👑 Your form — share the link above. Creators cannot fill their own form.</p>';
+    else if (f.isOwner) identity.innerHTML = '<p class="ownnote">👑 Your form — share the link.</p>';
     else if (f.voterMode === 'google' && !window.me)
-      identity.innerHTML = '<p class="ownnote">🔐 Google sign-in is required to fill this form. <a href="/">Sign in</a></p>';
+      identity.innerHTML = '<p class="ownnote">🔐 Sign in to fill this form. <a href="/">Sign in</a></p>';
     else if (!window.me) {
-      identity.innerHTML = '<label class="emaillabel">Your email (optional — or submit anonymously) <input type="email" placeholder="you@example.com"></label>';
+      identity.innerHTML = '<label class="emaillabel">Email (optional) <input type="email" placeholder="you@example.com"></label>';
       emailEl = identity.querySelector('input');
     }
     const formEl = div.querySelector('.fillform');
@@ -295,10 +295,10 @@ async function loadForms() {
           </div>`;
       } else if (q.type === 'short') {
         block.innerHTML = `<label>${qi+1}. ${esc(q.text)}
-          <input class="answer" maxlength="200" placeholder="Short answer (up to 200 characters)" ${done ? 'disabled' : ''}></label>`;
+          <input class="answer" maxlength="200" placeholder="Short answer" ${done ? 'disabled' : ''}></label>`;
       } else {
         block.innerHTML = `<label>${qi+1}. ${esc(q.text)}
-          <textarea class="answer" rows="4" maxlength="1000" placeholder="Long answer (up to 1000 characters)" ${done ? 'disabled' : ''}></textarea></label>`;
+          <textarea class="answer" rows="4" maxlength="1000" placeholder="Long answer" ${done ? 'disabled' : ''}></textarea></label>`;
       }
       formEl.appendChild(block);
     });

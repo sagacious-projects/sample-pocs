@@ -15,12 +15,8 @@
     <div class="hero-copy">
       <p class="eyebrow">Collecting Polls</p>
       <h1>Ask the right people.<br><span class="accent">Collect real answers.</span></h1>
-      <p class="sub">Create a poll for your target group, set an end date, share it, and watch responses come in.</p>
-      <ul class="features">
-        <li>🎯 Target groups &amp; tags</li>
-        <li>⏱️ Pick any end date</li>
-        <li>📊 Live results &amp; CSV export</li>
-      </ul>
+      <p class="sub">Polls & forms. Share a link, get answers by email.</p>
+      <ul class="features"><li>🎯 Target groups</li><li>📅 Any end date</li><li>📧 Answers by email</li></ul>
       <div class="demo-card" aria-hidden="true">
         <p class="demo-q">Which EV charger should our community install?</p>
         <div class="demo-bar"><span style="width:62%"></span><em>Fast charger · 62%</em></div>
@@ -29,13 +25,11 @@
     </div>
     <aside class="signin-card">
       <h2>Welcome 👋</h2>
-      <p>Sign in with your Google account to create and manage your polls.
-      We only read your <b>name and email</b> — responses to your polls are emailed to you.</p>
+<p>Sign in to create polls & forms. Answers come to your email.</p>
       <div id="googleBtn"></div>
       <p id="signinStatus"></p>
       <p class="err" id="authErr"></p>
-      <p class="small">New here? Signing in creates your account automatically.
-      Returning? Same button logs you back in.</p>
+<p class="small">New here? Sign-in creates your account.</p>
     </aside>
   </div>
 </section>
@@ -56,19 +50,19 @@
   <section class="card">
     <h2>Create a poll</h2>
     <form id="create">
-      <label>Question <input name="title" required placeholder="e.g. Which EV charger should our community install?"></label>
-      <label>Description <textarea name="description" rows="2" placeholder="Optional context"></textarea></label>
+      <label>Question <input name="title" required placeholder="Your question"></label>
+      <label>Description <textarea name="description" rows="2" placeholder="Optional"></textarea></label>
       <div id="options">
         <label>Option 1 <input class="opt" required></label>
         <label>Option 2 <input class="opt" required></label>
       </div>
       <button type="button" id="addOpt" class="ghost">+ Add option</button>
-      <label>Target group <input name="targetGroup" placeholder="e.g. Hyderabad EV owners, Students, Everyone"></label>
+      <label>Target group <input name="targetGroup" placeholder="Everyone"></label>
       <label>Tags (comma separated) <input name="tags" placeholder="ev, community"></label>
       <label>Who can vote?
         <select name="voterMode">
-          <option value="open">Anyone — anonymous, or enter email manually / sign in with Google</option>
-          <option value="google">Google-verified users only — sign-in mandatory</option>
+          <option value="open">Anyone (anonymous or email)</option>
+          <option value="google">Google sign-in required</option>
         </select>
       </label>
       <label>End date
@@ -79,7 +73,7 @@
         </div>
       </label>
       <label class="checklabel"><input type="checkbox" name="showStats" checked>
-        Show current poll stats (votes per option) to people opening the link</label>
+        Show live results to voters</label>
       <button type="submit">Post poll</button>
       <p class="err" id="createErr"></p>
     </form>
@@ -97,12 +91,12 @@
     <h2>Create a form</h2>
     <form id="createForm">
       <label>Form title <input name="title" required placeholder="e.g. Community feedback"></label>
-      <label>Description <textarea name="description" rows="2" placeholder="Optional context"></textarea></label>
+      <label>Description <textarea name="description" rows="2" placeholder="Optional"></textarea></label>
       <label>Target group <input name="targetGroup" placeholder="e.g. Residents, Students, Everyone"></label>
       <label>Who can fill this form?
         <select name="voterMode">
-          <option value="open">Anyone — anonymous, or enter email manually / sign in with Google</option>
-          <option value="google">Google-verified users only — sign-in mandatory</option>
+          <option value="open">Anyone (anonymous or email)</option>
+          <option value="google">Google sign-in required</option>
         </select>
       </label>
       <label>End date
@@ -114,7 +108,7 @@
       </label>
       <label>Questions per page
         <select name="questionsPerPage">
-          <option value="0">All questions on one page</option>
+          <option value="0">All on one page</option>
           <option value="1">1 per page</option>
           <option value="2">2 per page</option>
           <option value="3" selected>3 per page</option>
