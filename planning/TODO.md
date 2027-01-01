@@ -56,3 +56,13 @@
       (today: HTTPS in transit, httpOnly session cookie, verified Google
       tokens, sanitized rich text; answers at rest are plain JSON on the
       free server, durable copy is the response email to the creator)
+
+## Improvements suggested 2027-01-01 (security done same day)
+
+- [x] Rate limiting, security headers/CSP, Secure session cookie,
+      creator-only poll CSV export
+- [ ] Weekly backup export (email) as extra insurance
+- [ ] QR code for share links; WhatsApp share button
+- [ ] Optional confirmation email to voter/filler
+- [ ] Duplicate poll/form button; close-early / extend end date
+- [ ] Search + sort on My polls/forms
