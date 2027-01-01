@@ -466,20 +466,6 @@ $('#newFormBtn').onclick = () => {
   renderGroupChecks([]);
   $('#createFormCard').scrollIntoView({ behavior: 'smooth' });
 };
-$('#quickPollBtn').onclick = () => {
-  $('#newFormBtn').onclick();
-  $('#formFormTitle').textContent = 'Quick poll';
-  const form = $('#createForm');
-  form.title.placeholder = 'Your question, e.g. Will India win the next cricket match?';
-  form.showStats.checked = true;
-  const qb = document.querySelector('.qbuilder');
-  if (qb) {
-    qb.querySelector('.qtext').value = '';
-    qb.querySelector('.qtext').placeholder = 'Same as title, or your question';
-    qb.querySelector('.qtype').value = 'radio';
-  }
-  toast('Quick poll = form with one multiple-choice question');
-};
 $('#filterGroup').oninput = () => loadForms();
 $('#filterStatus').onchange = () => loadForms();
 async function editForm(f) {
