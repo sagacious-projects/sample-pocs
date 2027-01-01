@@ -10,7 +10,7 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-<div class="draftbanner">Sample / testing project — in a real emergency call your hospital / blood bank directly. Donor contacts stay private until a donor volunteers.</div>
+<div class="draftbanner">Sample / testing project. <b>Disclaimer:</b> Donor Connect only connects people. Blood donation is voluntary and unpaid — never pay money to a donor, requester or agent, and beware scams. Verify the patient and hospital letter before donating. Medical decisions are made by the hospital / blood bank. In an emergency call your hospital / blood bank directly.</div>
 <main class="view">
   <header>
     <div>
@@ -50,6 +50,9 @@
     <button type="button" data-tab="requests" class="tab active">Requests</button>
     <button type="button" data-tab="donate" class="tab">Donate</button>
     <button type="button" data-tab="hospitals" class="tab">Hospitals</button>
+    <button type="button" data-tab="blog" class="tab">Blog</button>
+    <button type="button" data-tab="recognition" class="tab">🏅 Recognition</button>
+    <button type="button" data-tab="about" class="tab">About &amp; Contact</button>
     <button type="button" data-tab="admin" class="tab" id="adminTab" hidden>Admin</button>
   </nav>
 
@@ -111,8 +114,20 @@
       <label class="hint">Last donation date <input name="lastDonationDate" type="date"></label>
       <label class="check"><input type="checkbox" name="available" checked> Available to donate</label>
       <label class="check"><input type="checkbox" name="consent" required> I consent to being listed (without my phone) for matching</label>
+      <label class="check"><input type="checkbox" name="recognitionOptIn"> Show my name + badges on the public Recognition wall (opt-in)</label>
       <button type="submit">Save donor profile</button>
     </form>
+    <h2>🏅 My recognition</h2>
+    <div id="myRecognition"><p class="empty">Sign in to see your badges.</p></div>
+    <h3>Log volunteer time</h3>
+    <form id="volunteerForm" class="form">
+      <label>Hours <input name="hours" type="number" min="0.5" max="24" step="0.5" required></label>
+      <label>Date <input name="date" type="date"></label>
+      <input name="activity" required placeholder="What did you do? e.g. coordinated requests, camp help">
+      <button type="submit">Submit for admin verification</button>
+      <p class="hint">Self-reported hours count toward badges only after an admin verifies them.</p>
+    </form>
+    <div id="myVolunteerHours"></div>
     <h2>🤝 Become a community admin</h2>
     <div id="adminRequestBox"><p class="empty">Sign in and register as a
       donor to request admin role for your area.</p></div>
@@ -138,6 +153,80 @@
     <div id="hospitalList"></div>
   </section>
 
+  <section id="tab-blog" class="panel" hidden>
+    <h2>📝 Blog, experiences &amp; thank-you notes</h2>
+    <p class="hint">Guides from the Donor Connect team plus community stories.
+      Posts by signed-in users appear after admin approval. Never share
+      phone numbers or patient-identifying details in a post.</p>
+    <div class="controls">
+      <input id="blogQ" type="search" placeholder="Search title, story, tags… e.g. scam, thank you">
+      <select id="blogCategory">
+        <option value="">All categories</option><option value="guide">Guides</option>
+        <option value="experience">Experiences</option>
+        <option value="thank-you">Thank-you notes</option>
+        <option value="announcement">Announcements</option>
+      </select>
+      <button type="button" id="blogSearch">Show</button>
+    </div>
+    <div id="blogList"><p class="empty">Loading posts…</p></div>
+    <h2>Write a post</h2>
+    <form id="blogForm" class="form">
+      <input name="title" required minlength="5" placeholder="Title">
+      <select name="category">
+        <option value="experience">My experience</option>
+        <option value="thank-you">Thank-you note</option>
+        <option value="guide">Guide / tips</option>
+      </select>
+      <input name="tags" placeholder="Tags, comma separated (optional) e.g. first donation, hyderabad">
+      <textarea name="body" required minlength="30" rows="7"
+        placeholder="Share your donation/request experience, or thank your donors. No phone numbers or patient-identifying details."></textarea>
+      <button type="submit">Submit for admin approval</button>
+    </form>
+    <div id="myBlogPosts"></div>
+  </section>
+
+  <section id="tab-recognition" class="panel" hidden>
+    <h2>🏅 Recognition wall</h2>
+    <p class="hint">Donors who opted in, recognised for completed donations
+      and admin-verified volunteer time. Name and badges only — no contact
+      details. Badges: 🩸 first donation · 🥉 3 · 🥈 5 · 🥇 10 donations ·
+      🤝 5 volunteer hours · 🌟 25 volunteer hours · 🛡️ community admin.</p>
+    <div id="recognitionList"><p class="empty">Loading…</p></div>
+  </section>
+
+  <section id="tab-about" class="panel" hidden>
+    <h2>About Donor Connect</h2>
+    <p>Donor Connect is a Sagacious Projects community POC that helps blood
+      donors and people who need blood find each other by pincode and blood
+      group. Requests carry a hospital letter photo, are approved by an
+      admin (community admins included) before donors see them, and contacts
+      stay private until a donor volunteers. Fulfilment is tracked unit by
+      unit across multiple donors and blood banks.</p>
+    <h2>Disclaimer &amp; scam safety</h2>
+    <div class="card disclaimer">
+      <p><b>Donor Connect only connects people.</b> Blood donation is
+      voluntary and unpaid — <b>never pay money</b> to a donor, requester or
+      agent, and never accept payment for donating. Beware scams: verify the
+      patient and the hospital letter with the hospital / blood bank before
+      donating, and meet only at the hospital or blood bank.</p>
+      <p>All medical decisions — eligibility, screening, component choice and
+      transfusion — are made by the hospital / blood bank, not this
+      platform. Information here is general guidance, not medical advice.
+      In an emergency, contact the hospital / blood bank directly.</p>
+      <p>Report suspected scams to the hospital, the police/cybercrime
+      helpline, and us via the contact form below.</p>
+    </div>
+    <h2>Contact</h2>
+    <p>Email: <a href="mailto:sagacious.projects@gmail.com">sagacious.projects@gmail.com</a></p>
+    <form id="contactForm" class="form">
+      <input name="name" placeholder="Your name">
+      <input name="email" type="email" placeholder="Your email">
+      <textarea name="message" required minlength="10"
+        placeholder="Feedback, correction, scam report, partnership…"></textarea>
+      <button type="submit">Send message</button>
+    </form>
+  </section>
+
   <section id="tab-admin" class="panel" hidden>
     <div id="adminOverview" class="meta"></div>
     <div id="superAdminSection" hidden>
@@ -150,6 +239,12 @@
     <div id="pendingList"></div>
     <h2>All requests (hospital letter sharing)</h2>
     <div id="adminRequestList"></div>
+    <h2>Pending blog posts</h2>
+    <div id="pendingBlogList"></div>
+    <h2>Pending volunteer hours</h2>
+    <div id="pendingVolunteerList"></div>
+    <h2>Contact messages</h2>
+    <div id="contactMessageList"></div>
     <h2>Add hospital / blood bank</h2>
     <form id="hospitalForm" class="form">
       <input name="name" required placeholder="Name">
@@ -169,7 +264,12 @@
     <pre id="auditBox" class="logbox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Donor Connect · Sagacious Projects · v0.6</footer>
+<footer class="sitefoot">
+  <p class="disclaimer">Disclaimer: Donor Connect only connects people. Blood
+  donation is voluntary and unpaid — never pay money, beware scams, and verify
+  the patient / hospital letter before donating. Medical decisions are made by
+  the hospital / blood bank. In an emergency contact them directly.</p>
+  Donor Connect · Sagacious Projects · v0.7</footer>
 <div id="toast"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
   integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>

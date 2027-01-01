@@ -17,6 +17,12 @@ const canDonate = (d, r) => (COMPATIBLE[r] || []).includes(d);
 const isAdminMe = () => me && (me.role === 'admin' || me.role === 'super');
 const roleLabel = r => r === 'super' ? 'super admin'
   : r === 'admin' ? 'community admin' : r;
+const DISCLAIMER_SHORT = 'Voluntary unpaid donation only - never pay money, ' +
+  'beware scams, verify the patient/hospital letter. Medical decisions ' +
+  'are by the hospital. Donor Connect only connects people.';
+const badgesHtml = badges => (badges && badges.length)
+  ? `<div class="badges">${badges.map(b =>
+      `<span class="medal" title="${esc(b.label)}">${esc(b.icon)} ${esc(b.label)}</span>`).join('')}</div>` : '';
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -70,7 +76,22 @@ function renderAuth() {
       if (f.elements[k] && me.donor[k] != null) f.elements[k].value = me.donor[k];
     f.elements.available.checked = !!me.donor.available;
     f.elements.consent.checked = true;
+    if (f.elements.recognitionOptIn)
+      f.elements.recognitionOptIn.checked = !!me.donor.recognitionOptIn;
   }
+  renderMyRecognition();
+}
+function renderMyRecognition() {
+  const el = $('#myRecognition');
+  if (!el) return;
+  if (!me) { el.innerHTML = '<p class="empty">Sign in to see your badges.</p>'; return; }
+  const r = me.recognition || me.donor || {};
+  el.innerHTML = `<div class="meta">${r.donations || 0} completed donation(s) · ` +
+    `${r.volunteerHours || 0} verified volunteer hour(s)</div>` +
+    (badgesHtml(r.badges) ||
+      '<p class="hint">No badges yet — complete a donation or verified volunteer time to earn your first medal.</p>') +
+    (me.donor && !me.donor.recognitionOptIn
+      ? '<p class="hint">Tick the Recognition wall opt-in in your donor profile to appear publicly (name + badges only).</p>' : '');
 }
 $('#logout').onclick = async () => {
   await fetch(BASE + '/api/auth/logout', { method: 'POST' });
@@ -253,7 +274,7 @@ const shareLink = r => location.origin + BASE + '/?request=' + r.id;
 const waLink = r => 'https://wa.me/?text=' + encodeURIComponent(
   `🩸 Urgent: ${r.bloodGroup} blood needed — ${r.unitsNeeded} unit(s) at ` +
   `${r.hospitalName}, ${r.pincode}${r.city ? ', ' + r.city : ''}. ` +
-  `Can you donate? ${shareLink(r)}`);
+  `Can you donate? ${shareLink(r)}\nDisclaimer: ${DISCLAIMER_SHORT}`);
 function shareButtons(r) {
   return `<div class="actions">
     <a class="btn whatsapp" href="${esc(waLink(r))}" target="_blank" rel="noopener">💬 Share on WhatsApp</a>
@@ -271,6 +292,7 @@ function showSharePanel(r) {
     <p>${letterBadge(r)}</p>
     <p class="hint">Your hospital letter photo stays private — only you and
       the admin can see it.</p>
+    <p class="hint disclaimer">Disclaimer: ${esc(DISCLAIMER_SHORT)}</p>
     ${shareButtons(r)}`;
   el.scrollIntoView({ behavior: 'smooth' });
 }
@@ -370,6 +392,7 @@ function renderSharedRequest() {
       <a href="${esc(r.mapsUrl)}" target="_blank" rel="noopener">Map ↗</a></div>
     <p>${letterBadge(r)}</p>${letterImg(r)}
     ${action}
+    <p class="hint disclaimer">Disclaimer: ${esc(DISCLAIMER_SHORT)}</p>
     <h3>Share this request</h3>${shareButtons(r)}
   </article>`;
   const sel = document.querySelector('#sharedDonorForm [name=bloodGroup]');
@@ -405,10 +428,13 @@ $('#tabs').addEventListener('click', e => {
   const btn = e.target.closest('[data-tab]');
   if (!btn) return;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === btn));
-  for (const name of ['requests', 'donate', 'hospitals', 'admin'])
+  for (const name of ['requests', 'donate', 'hospitals', 'blog', 'recognition', 'about', 'admin'])
     $('#tab-' + name).hidden = name !== btn.dataset.tab;
   if (btn.dataset.tab === 'admin') loadAdmin();
   if (btn.dataset.tab === 'hospitals') loadHospitals();
+  if (btn.dataset.tab === 'blog') { loadBlog(); loadMyBlog(); }
+  if (btn.dataset.tab === 'recognition') loadRecognition();
+  if (btn.dataset.tab === 'donate') loadMyVolunteerHours();
 });
 
 // ---- Requests ----
@@ -540,6 +566,8 @@ document.addEventListener('click', async e => {
   const admin = e.target.closest('[data-admin]');
   const shareLetterBtn = e.target.closest('[data-share-letter]');
   const roleBtn = e.target.closest('[data-role-action]');
+  const blogBtn = e.target.closest('[data-blog-action]');
+  const volBtn = e.target.closest('[data-vol-action]');
   try {
     if (respond) {
       const units = prompt('Units you can donate (1-5)', '1');
@@ -578,6 +606,16 @@ document.addEventListener('click', async e => {
         body: JSON.stringify({ action: roleBtn.dataset.roleAction }) });
       toast('Admin request ' + roleBtn.dataset.roleAction + 'd');
       loadAdmin();
+    } else if (blogBtn) {
+      await api(`/api/admin/blog/${blogBtn.dataset.id}`, { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: blogBtn.dataset.blogAction }) });
+      toast('Blog post ' + blogBtn.dataset.blogAction + 'd'); loadAdmin(); loadBlog();
+    } else if (volBtn) {
+      await api(`/api/admin/volunteer-hours/${volBtn.dataset.id}`, { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: volBtn.dataset.volAction }) });
+      toast('Volunteer hours ' + volBtn.dataset.volAction + 'ed'); loadAdmin();
     } else if (admin) {
       await api(`/api/admin/requests/${admin.dataset.id}`, { method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -595,11 +633,14 @@ $('#donorForm').onsubmit = async e => {
   const b = Object.fromEntries(new FormData(e.target));
   b.available = e.target.elements.available.checked;
   b.consent = e.target.elements.consent.checked;
+  b.recognitionOptIn = e.target.elements.recognitionOptIn?.checked === true;
   try {
     const d = await api('/api/donors/me', { method: 'PUT',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
     me.donor = d.donor;
-    renderAdminRequestBox();
+    me.recognition = { donations: d.donor.donations,
+      volunteerHours: d.donor.volunteerHours, badges: d.donor.badges };
+    renderAdminRequestBox(); renderMyRecognition();
     toast('Donor profile saved. Your phone stays private.');
   } catch (err) { toast(err.message); }
 };
@@ -616,7 +657,8 @@ async function loadDonors() {
        <div class="meta">${esc(x.pincode)} ${esc(x.city || '')}
        ${x.pincodeScore ? '· match ' + x.pincodeScore : ''}
        ${x.lastDonationDate ? '· last donated ' + esc(x.lastDonationDate) : ''}
-       · ${x.phone ? '📞 ' + esc(x.phone) : 'phone private'}</div></div></div></article>`).join('')
+       · ${x.phone ? '📞 ' + esc(x.phone) : 'phone private'}</div>
+       ${badgesHtml(x.badges)}</div></div></article>`).join('')
       : '<p class="empty">No available donors match yet.</p>';
   } catch (e) { toast(e.message); }
 }
@@ -649,7 +691,8 @@ async function loadAdmin() {
       `${o.users} users · ${o.availableDonors}/${o.donors} donors available · ` +
       `${o.pendingApproval} pending · ${o.open} open · ${o.fulfilled} fulfilled · ` +
       `${o.hospitals} hospitals/blood banks · ${o.responses} responses · ` +
-      `${o.communityAdmins || 0} community admins` +
+      `${o.communityAdmins || 0} community admins · ${o.pendingBlogPosts || 0} blog pending · ` +
+      `${o.pendingVolunteerHours || 0} volunteer-hours pending · ${o.contactMessages || 0} contact messages` +
       (me.role === 'super' ? ` · ${o.pendingAdminRequests || 0} admin requests pending` : '');
     $('#superAdminSection').hidden = me.role !== 'super';
     if (me.role === 'super') {
@@ -681,6 +724,31 @@ async function loadAdmin() {
     $('#adminRequestList').innerHTML = all.requests.length
       ? all.requests.map(r => requestCard(r, true)).join('')
       : '<p class="empty">No requests yet.</p>';
+    const pb = await api('/api/admin/blog?status=pending');
+    $('#pendingBlogList').innerHTML = pb.posts.length ? pb.posts.map(post =>
+      `<article class="card blogpost"><h3>${esc(post.title)}</h3>
+       <div class="meta">${esc(post.authorName)} · ${esc(post.category)} · ${esc(String(post.createdAt).slice(0, 10))}</div>
+       <div class="blogbody">${esc(post.body)}</div>
+       <div class="actions">
+         <button class="smallbtn" data-blog-action="approve" data-id="${post.id}">Approve post</button>
+         <button class="smallbtn ghost" data-blog-action="reject" data-id="${post.id}">Reject</button>
+       </div></article>`).join('')
+      : '<p class="empty">No pending blog posts.</p>';
+    const pv = await api('/api/admin/volunteer-hours?status=pending');
+    $('#pendingVolunteerList').innerHTML = pv.entries.length ? pv.entries.map(v =>
+      `<article class="card"><b>${esc(v.name || '')}</b> · ${v.hours} hour(s)
+       <div class="meta">${esc(v.activity)}${v.date ? ' · ' + esc(v.date) : ''} · self-reported</div>
+       <div class="actions">
+         <button class="smallbtn" data-vol-action="verify" data-id="${v.id}">Verify hours</button>
+         <button class="smallbtn ghost" data-vol-action="reject" data-id="${v.id}">Reject</button>
+       </div></article>`).join('')
+      : '<p class="empty">No pending volunteer hours.</p>';
+    const cm = await api('/api/admin/contact');
+    $('#contactMessageList').innerHTML = cm.messages.length ? cm.messages.map(m =>
+      `<article class="card"><b>${esc(m.name || 'Anonymous')}</b>
+       <span class="meta">${esc(m.email || '')} · ${esc(String(m.createdAt).slice(0, 10))}</span>
+       <div>${esc(m.message)}</div></article>`).join('')
+      : '<p class="empty">No contact messages.</p>';
     const a = await api('/api/admin/audit?limit=60');
     $('#auditBox').textContent = a.audit.map(x =>
       `${x.t} ${x.actor} ${x.action} ${x.detail}`).join('\n') || 'No audit entries.';
@@ -705,7 +773,99 @@ $('#importForm').onsubmit = async e => {
   } catch (err) { toast(err.message); }
 };
 
-function loadAll() { loadLanding(); loadRequests(); loadHospitals(); if (isAdminMe()) loadAdmin(); }
+// ---- Blog / recognition / contact ----
+const blogCard = post => `<article class="card blogpost">
+  <h3>${esc(post.title)}</h3>
+  <div class="meta">${esc(post.authorName)} · ${esc(post.category)} ·
+    ${esc(String(post.createdAt).slice(0, 10))}
+    ${post.status !== 'approved' ? '· <span class="badge pending">' + esc(post.status) + '</span>' : ''}</div>
+  ${(post.tags || []).length ? `<div class="badges">${post.tags.map(tag =>
+    `<span class="chip">#${esc(tag)}</span>`).join('')}</div>` : ''}
+  <div class="blogbody">${esc(post.body)}</div></article>`;
+async function loadBlog() {
+  const q = new URLSearchParams();
+  if ($('#blogQ').value.trim()) q.set('q', $('#blogQ').value.trim());
+  if ($('#blogCategory').value) q.set('category', $('#blogCategory').value);
+  try {
+    const d = await api('/api/blog?' + q);
+    $('#blogList').innerHTML = d.posts.length ? d.posts.map(blogCard).join('')
+      : '<p class="empty">No posts match your search yet.</p>';
+  } catch (e) { toast(e.message); }
+}
+async function loadMyBlog() {
+  if (!me) { $('#myBlogPosts').innerHTML = ''; return; }
+  try {
+    const d = await api('/api/blog?mine=1');
+    $('#myBlogPosts').innerHTML = d.posts.length
+      ? '<h3>My posts</h3>' + d.posts.map(blogCard).join('') : '';
+  } catch { /* ignore */ }
+}
+$('#blogSearch').onclick = loadBlog;
+let blogTimer;
+$('#blogQ').addEventListener('input', () => {
+  clearTimeout(blogTimer); blogTimer = setTimeout(loadBlog, 300);
+});
+$('#blogCategory').addEventListener('change', loadBlog);
+$('#blogForm').onsubmit = async e => {
+  e.preventDefault();
+  if (needLogin()) return;
+  try {
+    const d = await api('/api/blog', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+    toast(d.post.status === 'approved' ? 'Post published'
+      : 'Submitted — visible after admin approval');
+    e.target.reset(); loadBlog(); loadMyBlog();
+  } catch (err) { toast(err.message); }
+};
+async function loadRecognition() {
+  try {
+    const d = await api('/api/recognition');
+    $('#recognitionList').innerHTML = d.recognition.length
+      ? d.recognition.map((r, i) => `<article class="card"><div class="cardhead">
+          <span class="rank">#${i + 1}</span>
+          <div><b>${esc(r.name)}</b> <span class="meta">${esc(r.bloodGroup || '')} ·
+          ${r.donations} donation(s) · ${r.volunteerHours} volunteer hour(s)</span>
+          ${badgesHtml(r.badges)}</div></div></article>`).join('')
+      : '<p class="empty">No opt-in donors on the wall yet — complete a donation, opt in, and be the first.</p>';
+  } catch (e) { toast(e.message); }
+}
+async function loadMyVolunteerHours() {
+  if (!me) return;
+  try {
+    const d = await api('/api/volunteer-hours');
+    me.recognition = d.recognition; renderMyRecognition();
+    $('#myVolunteerHours').innerHTML = d.entries.length
+      ? '<h3>My volunteer time</h3>' + d.entries.map(v =>
+          `<div class="near">${v.hours}h · ${esc(v.activity)}
+           <span class="badge ${v.status === 'verified' ? 'approved' : 'pending'}">${esc(v.status)}</span></div>`).join('')
+      : '';
+  } catch { /* ignore */ }
+}
+$('#volunteerForm').onsubmit = async e => {
+  e.preventDefault();
+  if (needLogin()) return;
+  const b = Object.fromEntries(new FormData(e.target));
+  b.hours = Number(b.hours);
+  try {
+    await api('/api/volunteer-hours', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    toast('Submitted — badges update after admin verification');
+    e.target.reset(); loadMyVolunteerHours();
+  } catch (err) { toast(err.message); }
+};
+$('#contactForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api('/api/contact', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+    toast('Message sent — thank you');
+    e.target.reset();
+  } catch (err) { toast(err.message); }
+};
+
+function loadAll() { loadLanding(); loadRequests(); loadHospitals(); loadBlog(); loadRecognition(); loadMyVolunteerHours(); if (isAdminMe()) loadAdmin(); }
 fillGroups($('#reqGroup'), 'Donor group (any)');
 fillGroups($('#donorForGroup'), 'For patient group (any)');
 fillGroups(document.querySelector('#requestForm [name=bloodGroup]'));

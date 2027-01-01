@@ -75,3 +75,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .letterbadge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#dcfce7;color:#166534}
 .letterbadge.none{background:#f1f1f4;color:#888}
 .letterbadge.pending{background:#fef3c7;color:#92400e}
+
+.disclaimer{font-size:13px;color:#7f1d1d}
+.card.disclaimer{background:#fff7f7;border-color:#fecaca}
+.sitefoot .disclaimer{max-width:760px;margin:0 auto 10px}
+.blogpost h3{margin:4px 0}.blogbody{white-space:pre-wrap}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.medal{background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;color:#92400e}
+.rank{font-size:20px;font-weight:800;color:#b91c1c;min-width:38px;text-align:center}

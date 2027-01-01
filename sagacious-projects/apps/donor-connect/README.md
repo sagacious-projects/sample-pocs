@@ -6,7 +6,7 @@ donors**, contacts stay private until a donor volunteers, and fulfilment
 is tracked unit by unit (donor pledges + blood-bank contributions).
 
 - Live (after deploy): https://sagacious-projects.onrender.com/donor-connect/
-- Footer version: v0.6 (increment every deploy)
+- Footer version: v0.7 (increment every deploy)
 - Testing/draft notice stays in the UI until the owner says otherwise.
   In a real emergency, call the hospital / blood bank directly.
 
@@ -92,6 +92,32 @@ is tracked unit by unit (donor pledges + blood-bank contributions).
   admin requests + current community admins to the super-admin only;
   header badge shows super/community admin. Every role change is
   audit-logged (`adminRequest.create/approve/reject/revoke`).
+- **Blog / About / Contact**: Blog tab with seeded guides (how donating
+  works, how to request, donor health/eligibility basics, after-donation
+  care, scam-safety guide). Blog is searchable by title, body, tags, category and author
+  (`GET /blog?q=&category=`, search box in the Blog tab). Signed-in users
+  can post experiences and thank-you notes
+  (`guide`/`experience`/`thank-you`/`announcement`, optional comma-separated
+  tags);
+  non-admin posts are `pending` until an admin approves/rejects them in
+  the Admin tab (admin posts publish immediately). About tab explains the
+  project; Contact shows sagacious.projects@gmail.com plus a message form
+  stored for admins (`dc_contact_messages`, Admin tab list).
+- **Disclaimer everywhere**: banner, footer, About, share panel, shared
+  request page and the WhatsApp/`shareText` message all carry it:
+  Donor Connect only connects people; donation is voluntary and unpaid —
+  never pay money, beware scams, verify the patient/hospital letter;
+  medical decisions are made by the hospital / blood bank. Also exposed
+  as `disclaimer`/`disclaimerShort` in `GET /config` and appended to
+  `shareText` for mobile clients.
+- **Recognition**: medals computed from completed donations
+  (🩸 first, 🥉 3, 🥈 5, 🥇 10), admin-verified volunteer hours
+  (🤝 5h, 🌟 25h) and community-admin role (🛡️). Donors log volunteer
+  time (self-reported, `pending` until admin verifies; admins can also
+  log verified hours for a user by email). Profile badges show in the
+  Donate tab and donor search; the public Recognition wall lists only
+  donors who ticked the opt-in, name + blood group + counts + badges,
+  never contact details.
 - **Security**: Google ID-token verification (audience-checked),
   httpOnly/Secure session cookie scoped to `/donor-connect`, role
   (`super`/`admin`/`user`) resolved on every request from email +
@@ -135,6 +161,18 @@ today; mobile apps will later send the Google ID token to
 | GET | `/admin-requests/me` | user | own latest admin request |
 | GET | `/admin/admin-requests?status=` | super | list admin requests |
 | PUT | `/admin/admin-requests/:id` `{action}` | super | approve / reject / revoke community admin |
+| GET | `/blog?q=&category=&mine=1` | public/user | searchable approved posts (title/body/tags/category/author; own incl. pending with `mine=1`; admin sees all) |
+| GET | `/blog/:id` | public/user | approved post (pending: author/admin only) |
+| POST | `/blog` `{title,category,tags?,body}` | user | submit post (pending admin approval; admin publishes immediately) |
+| GET | `/recognition` | public | opt-in recognition wall (name + badges only) |
+| GET/POST | `/volunteer-hours` | user | own entries / log self-reported hours (pending verification) |
+| POST | `/contact` `{name,email,message}` | public | contact message for admins |
+| GET | `/admin/blog?status=` | admin | blog moderation list |
+| PUT | `/admin/blog/:id` `{action}` | admin | approve / reject blog post |
+| GET | `/admin/volunteer-hours?status=` | admin | volunteer-hours list |
+| POST | `/admin/volunteer-hours` `{email,hours,activity}` | admin | log verified hours for a user |
+| PUT | `/admin/volunteer-hours/:id` `{action}` | admin | verify / reject self-reported hours |
+| GET | `/admin/contact` | admin | contact messages |
 
 ## Storage / data model
 
@@ -144,7 +182,7 @@ Postgres free table **`app_state_donorconnect`** (env
 gateway `DATABASE_URL`; local `data/donorconnect.json` (gitignored) for
 dev. Logical tables use the **`dc_` prefix**: `dc_users`, `dc_donors`,
 `dc_requests`, `dc_responses`, `dc_hospitals`, `dc_admin_requests`,
-`dc_audit`.
+`dc_blog_posts`, `dc_volunteer_hours`, `dc_contact_messages`, `dc_audit`.
 
 Hospital letter photos are currently stored as base64 data URLs inside
 the JSONB state. That is a size concern: each letter adds up to ~2 MB

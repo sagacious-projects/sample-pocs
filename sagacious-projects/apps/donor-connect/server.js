@@ -25,6 +25,29 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const SUPER_ADMIN_EMAIL = 'nithin.krishna.t@gmail.com';
 const AUDIT_MAX = 500;
 const LETTER_MAX_BYTES = 2 * 1024 * 1024; // decoded hospital-letter photo cap
+const CONTACT_EMAIL = 'sagacious.projects@gmail.com';
+const DISCLAIMER = 'Donor Connect only connects people. Blood donation is ' +
+  'voluntary and unpaid - never pay money to a donor, requester or agent, ' +
+  'and beware scams. Verify the patient and the hospital letter before ' +
+  'donating. All medical decisions (eligibility, screening, transfusion) ' +
+  'are made by the hospital / blood bank, not this platform. In an ' +
+  'emergency, contact the hospital / blood bank directly.';
+const DISCLAIMER_SHORT = 'Voluntary unpaid donation only - never pay money, ' +
+  'beware scams, verify the patient/hospital letter. Medical decisions ' +
+  'are by the hospital. Donor Connect only connects people.';
+const BLOG_CATEGORIES = ['guide', 'experience', 'thank-you', 'announcement'];
+const SEED_BLOG_POSTS = [
+  ['How donating blood works, step by step', 'guide',
+   'Register as a donor with your blood group and pincode - your phone stays private.\n\nWhen an admin-approved request near you matches your blood group, you can volunteer. Only then are contact details shared between you and the requester for that request.\n\nAt the hospital or blood bank: carry a photo ID, confirm the patient name and hospital letter, answer the screening questions honestly, and let the medical team decide eligibility. Donation itself usually takes about 10 minutes; the full visit is often under an hour.\n\nAfter donating, mark the response as donated in Donor Connect so the request fulfilment updates and you earn recognition badges.'],
+  ['How to request blood on Donor Connect', 'guide',
+   'Create a request with blood group, units needed, hospital, pincode, needed-by time and your phone (kept private). A clear photo of the hospital blood-requirement letter is required.\n\nAn admin verifies the letter and approves the request before donors see it. You get a shareable link immediately - share it on WhatsApp so compatible donors can register and volunteer.\n\nMultiple donors and blood-bank units can fulfil one request. Confirm responders, mark donations, and record blood-bank units so everyone sees how many units remain.\n\nNever pay anyone for blood. If someone asks for money, stop and report it to the hospital and the Donor Connect admin.'],
+  ['Donor health and eligibility basics', 'guide',
+   'General information only - the hospital / blood bank makes the final eligibility decision after screening.\n\nDonors are commonly asked to be adults in good health, meet the centre weight and haemoglobin criteria, and wait the required gap since the last donation (often around three months for whole blood in India). Tell the screening team about medicines, recent illness, fever, surgery, tattoos/piercing, pregnancy or breastfeeding, and any chronic condition.\n\nEat normally and hydrate before donating, avoid alcohol before and after, and do not donate if you feel unwell. When in doubt, ask the blood bank - deferring is safe and responsible.'],
+  ['After donating: care for yourself', 'guide',
+   'Rest for a few minutes at the centre and have the refreshment offered. Keep the bandage on for a few hours and avoid heavy lifting with that arm for the rest of the day.\n\nDrink extra fluids, eat iron-rich food, and avoid alcohol and strenuous exercise for about 24 hours. Mild tiredness or a small bruise can happen; if you feel dizzy, lie down and raise your legs.\n\nContact the blood bank or a doctor if bleeding does not stop, pain/swelling worsens, or you feel unwell. Update your last-donation date in Donor Connect and rest until you are eligible again.'],
+  ['Stay safe: avoid blood-donation scams', 'guide',
+   'Blood donation in India is voluntary and unpaid. Never pay a donor, requester, agent or "arranger", and never accept payment for donating.\n\nBefore donating, verify the patient exists: check the hospital letter, patient name/ID, blood group and units with the hospital or blood bank directly. Be suspicious of urgency pressure, requests to transfer money for transport/processing to a personal account, or anyone refusing hospital verification.\n\nKeep communication on the request, share only the contact details needed, and meet at the hospital/blood bank. Report suspected scams to the hospital, local police/cybercrime helpline, and the Donor Connect admin.'],
+];
 
 const BLOOD_GROUPS = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'];
 // Recipient group -> donor groups that can give to them (RBC compatibility).
@@ -115,6 +138,27 @@ function ensureShape() {
   db.hospitals ||= [];  // dc_hospitals [{id,name,type,pincode,city,phone,createdAt}]
   db.adminRequests ||= []; // dc_admin_requests [{id,userId,reason,area,pincode,status:pending|approved|rejected|revoked,createdAt,updatedAt,decidedBy,decidedAt}]
   db.audit ||= [];      // dc_audit [{t,actor,action,detail}] — never phones
+  db.blogPosts ||= [];  // dc_blog_posts [{id,authorId,authorName,title,category,body,status:pending|approved|rejected,seeded,createdAt,updatedAt,decidedBy,decidedAt}]
+  db.volunteerHours ||= []; // dc_volunteer_hours [{id,userId,hours,activity,date,status:pending|verified|rejected,source:self|admin,createdAt,decidedBy,decidedAt}]
+  db.contactMessages ||= []; // dc_contact_messages [{id,name,email,message,createdAt}]
+  for (const d of db.donors)
+    if (d.recognitionOptIn === undefined) d.recognitionOptIn = false;
+  for (const post of db.blogPosts) post.tags ||= [];
+  if (!db.blogPosts.some(x => x.seeded)) {
+    const now = new Date().toISOString();
+    const seedTags = {
+      'How donating blood works, step by step': ['donating', 'process', 'volunteer'],
+      'How to request blood on Donor Connect': ['requesting', 'hospital letter', 'whatsapp', 'share'],
+      'Donor health and eligibility basics': ['health', 'eligibility', 'screening'],
+      'After donating: care for yourself': ['aftercare', 'recovery', 'health'],
+      'Stay safe: avoid blood-donation scams': ['scam', 'safety', 'fraud', 'never pay'],
+    };
+    for (const [title, category, body] of SEED_BLOG_POSTS)
+      db.blogPosts.push({ id: 'seed-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60),
+        authorId: null, authorName: 'Donor Connect team', title, category,
+        tags: seedTags[title] || [], body, status: 'approved', seeded: true,
+        createdAt: now, updatedAt: now, decidedBy: null, decidedAt: now });
+  }
   if (!db.hospitals.length)
     db.hospitals = SEED_HOSPITALS.map(([name, type, pincode, city, lat, lng]) => ({
       id: crypto.randomUUID(), name, type, pincode, city, phone: '',
@@ -266,6 +310,51 @@ const isAdmin = u => u && (u.role === 'admin' || u.role === 'super');
 // revoked users may apply again.
 const activeAdminRequest = userId => db.adminRequests.find(r =>
   r.userId === userId && ['pending', 'approved'].includes(r.status)) || null;
+// ---- Recognition: badges from completed donations + verified hours ----
+function donationCountFor(userId) {
+  return db.responses.filter(r => r.userId === userId &&
+    ['donated', 'completed'].includes(r.stage)).length;
+}
+function verifiedHoursFor(userId) {
+  return db.volunteerHours.filter(v => v.userId === userId && v.status === 'verified')
+    .reduce((s, v) => s + (Number(v.hours) || 0), 0);
+}
+function badgesFor(userId) {
+  const donations = donationCountFor(userId);
+  const hours = verifiedHoursFor(userId);
+  const u = db.users.find(x => x.id === userId);
+  const badges = [];
+  if (donations >= 1) badges.push({ id: 'first-donation', icon: '🩸', label: 'First donation' });
+  if (donations >= 3) badges.push({ id: 'donations-3', icon: '🥉', label: '3 donations' });
+  if (donations >= 5) badges.push({ id: 'donations-5', icon: '🥈', label: '5 donations' });
+  if (donations >= 10) badges.push({ id: 'donations-10', icon: '🥇', label: '10 donations' });
+  if (hours >= 5) badges.push({ id: 'volunteer-5h', icon: '🤝', label: '5 volunteer hours' });
+  if (hours >= 25) badges.push({ id: 'volunteer-25h', icon: '🌟', label: '25 volunteer hours' });
+  if (u && roleForUser(u) !== 'user')
+    badges.push({ id: 'community-admin', icon: '🛡️',
+      label: roleForUser(u) === 'super' ? 'Super admin' : 'Community admin' });
+  return { donations, volunteerHours: Math.round(hours * 10) / 10, badges };
+}
+const cleanTags = v => [...new Set((Array.isArray(v) ? v : String(v || '').split(','))
+  .map(x => str(x, 40).toLowerCase()).filter(Boolean))].slice(0, 8);
+function blogMatches(post, q) {
+  if (!q) return true;
+  const hay = [post.title, post.body, post.category, post.authorName,
+    ...(post.tags || [])].join(' ').toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean)
+    .every(word => hay.includes(word));
+}
+function publicBlogPost(post, viewer) {
+  return { id: post.id, title: post.title, category: post.category,
+    tags: post.tags || [],
+    body: post.body, authorName: post.authorName, seeded: !!post.seeded,
+    status: post.status, isMine: !!(viewer && post.authorId === viewer.id),
+    createdAt: post.createdAt, updatedAt: post.updatedAt };
+}
+const publicVolunteerHours = v => ({ id: v.id, userId: v.userId,
+  name: (db.users.find(u => u.id === v.userId) || {}).name || null,
+  hours: v.hours, activity: v.activity, date: v.date, status: v.status,
+  source: v.source, createdAt: v.createdAt, decidedBy: v.decidedBy || null });
 const latestAdminRequest = userId => [...db.adminRequests]
   .filter(r => r.userId === userId)
   .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] || null;
@@ -295,7 +384,8 @@ function publicDonor(d, viewer) {
     pincode: d.pincode, city: d.city, available: d.available,
     lastDonationDate: d.lastDonationDate || null,
     phone: showPhone ? d.phone : null, phoneHidden: !showPhone,
-    isMe: !!mine, createdAt: d.createdAt };
+    isMe: !!mine, createdAt: d.createdAt,
+    recognitionOptIn: !!d.recognitionOptIn, ...badgesFor(d.userId) };
 }
 function fulfilment(req) {
   const resps = db.responses.filter(r => r.requestId === req.id);
@@ -379,7 +469,8 @@ function shareRequest(req, viewer, basePath = '') {
   full.sharePath = `${basePath}/?request=${req.id}`;
   full.shareText = `Urgent: ${req.bloodGroup} blood needed - ` +
     `${req.unitsNeeded} unit(s) at ${req.hospitalName}, ${req.pincode}` +
-    `${req.city ? ', ' + req.city : ''}. Can you donate?`;
+    `${req.city ? ', ' + req.city : ''}. Can you donate? ` +
+    `Disclaimer: ${DISCLAIMER_SHORT}`;
   return full;
 }
 const publicHospital = h => ({ ...h,
@@ -522,12 +613,15 @@ async function handle(req, res, basePath = '') {
 
       if (parts[1] === 'config' && req.method === 'GET')
         return send(res, 200, { googleClientId: GOOGLE_CLIENT_ID || null,
-          bloodGroups: BLOOD_GROUPS, compatibleDonors: COMPATIBLE_DONORS });
+          bloodGroups: BLOOD_GROUPS, compatibleDonors: COMPATIBLE_DONORS,
+          disclaimer: DISCLAIMER, disclaimerShort: DISCLAIMER_SHORT,
+          contactEmail: CONTACT_EMAIL, blogCategories: BLOG_CATEGORIES });
       if (parts[1] === 'stats' && req.method === 'GET')
         return send(res, 200, publicStats());
       if (parts[1] === 'me' && req.method === 'GET')
         return send(res, 200, user ? { ...publicUser(user),
           donor: donorOf(user.id) ? publicDonor(donorOf(user.id), user) : null,
+          recognition: badgesFor(user.id),
           adminRequest: publicAdminRequest(latestAdminRequest(user.id)) } : null);
       if (parts[1] === 'auth' && parts[2] === 'google' && req.method === 'POST') {
         const b = await readBody(req);
@@ -556,6 +650,118 @@ async function handle(req, res, basePath = '') {
         res.writeHead(200, { 'Content-Type': 'application/json', ...SEC_HEADERS,
           'Set-Cookie': `donor_session=; HttpOnly; Secure; Path=${cookiePath}; Max-Age=0` });
         return res.end(JSON.stringify({ ok: true }));
+      }
+
+
+      // ---- Blog / experiences / thank-you posts ----
+      if (parts[1] === 'blog') {
+        if (req.method === 'GET' && !parts[2]) {
+          const category = url.searchParams.get('category') || '';
+          const q = str(url.searchParams.get('q'), 200);
+          const mine = url.searchParams.get('mine') === '1';
+          let rows = db.blogPosts.filter(post =>
+            post.status === 'approved' || isAdmin(user) ||
+            (mine && user && post.authorId === user.id));
+          if (mine) { if (needLogin(res, user)) return;
+            rows = rows.filter(post => post.authorId === user.id); }
+          else if (!isAdmin(user))
+            rows = rows.filter(post => post.status === 'approved');
+          else if (url.searchParams.get('status'))
+            rows = rows.filter(post => post.status === url.searchParams.get('status'));
+          rows = rows.filter(post => !category || post.category === category)
+            .filter(post => blogMatches(post, q))
+            .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+          return send(res, 200, { count: rows.length,
+            posts: rows.slice(0, 200).map(post => publicBlogPost(post, user)),
+            disclaimer: DISCLAIMER });
+        }
+        if (req.method === 'GET' && parts[2]) {
+          const post = db.blogPosts.find(x => x.id === parts[2]);
+          if (!post || !(post.status === 'approved' || isAdmin(user) ||
+              (user && post.authorId === user.id)))
+            return send(res, 404, { error: 'Blog post not found' });
+          return send(res, 200, { post: publicBlogPost(post, user) });
+        }
+        if (req.method === 'POST' && !parts[2]) {
+          if (needLogin(res, user)) return;
+          const b = await readBody(req);
+          const title = str(b.title, 160);
+          const category = str(b.category, 30) || 'experience';
+          const body = str(b.body, 8000);
+          if (title.length < 5) return send(res, 400, { error: 'Title required (at least 5 characters)' });
+          if (!BLOG_CATEGORIES.includes(category))
+            return send(res, 400, { error: 'Category must be guide, experience, thank-you or announcement' });
+          if (body.length < 30) return send(res, 400, { error: 'Post body required (at least 30 characters)' });
+          const now = new Date().toISOString();
+          const post = { id: crypto.randomUUID(), authorId: user.id,
+            authorName: user.name, title, category, tags: cleanTags(b.tags), body,
+            status: isAdmin(user) ? 'approved' : 'pending', seeded: false,
+            createdAt: now, updatedAt: now,
+            decidedBy: isAdmin(user) ? user.email : null,
+            decidedAt: isAdmin(user) ? now : null };
+          db.blogPosts.push(post);
+          audit(user, 'blog.create', `${post.id} ${category} ${post.status} ${title.slice(0, 60)}`);
+          save();
+          return send(res, 201, { post: publicBlogPost(post, user) });
+        }
+        return send(res, 404, { error: 'Not found' });
+      }
+
+      // ---- Recognition wall (opt-in, name only) ----
+      if (parts[1] === 'recognition' && req.method === 'GET') {
+        const rows = db.donors.filter(d => d.recognitionOptIn)
+          .map(d => { const r = badgesFor(d.userId);
+            return { name: d.name, bloodGroup: d.bloodGroup,
+              donations: r.donations, volunteerHours: r.volunteerHours,
+              badges: r.badges }; })
+          .filter(r => r.badges.length)
+          .sort((a, b) => b.donations - a.donations ||
+            b.volunteerHours - a.volunteerHours);
+        return send(res, 200, { count: rows.length, recognition: rows.slice(0, 100) });
+      }
+
+      // ---- Volunteer hours (self-reported, admin-verified) ----
+      if (parts[1] === 'volunteer-hours') {
+        if (needLogin(res, user)) return;
+        if (req.method === 'GET' && !parts[2])
+          return send(res, 200, { entries: db.volunteerHours
+            .filter(v => v.userId === user.id)
+            .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+            .map(publicVolunteerHours), recognition: badgesFor(user.id) });
+        if (req.method === 'POST' && !parts[2]) {
+          const b = await readBody(req);
+          const hours = Math.round(Number(b.hours) * 10) / 10;
+          if (!(hours > 0 && hours <= 24))
+            return send(res, 400, { error: 'Hours must be between 0 and 24' });
+          if (!str(b.activity, 300))
+            return send(res, 400, { error: 'Activity description required' });
+          const v = { id: crypto.randomUUID(), userId: user.id, hours,
+            activity: str(b.activity, 300), date: str(b.date, 10) || null,
+            status: 'pending', source: 'self',
+            createdAt: new Date().toISOString(), decidedBy: null, decidedAt: null };
+          db.volunteerHours.push(v);
+          audit(user, 'volunteerHours.create', `${v.id} ${hours}h pending`);
+          save();
+          return send(res, 201, { entry: publicVolunteerHours(v) });
+        }
+        return send(res, 404, { error: 'Not found' });
+      }
+
+      // ---- Contact ----
+      if (parts[1] === 'contact' && req.method === 'POST') {
+        const b = await readBody(req);
+        const message = str(b.message, 2000);
+        if (message.length < 10)
+          return send(res, 400, { error: 'Message required (at least 10 characters)' });
+        const m = { id: crypto.randomUUID(), name: str(b.name, 100) || (user ? user.name : ''),
+          email: str(b.email, 150) || (user ? user.email : ''), message,
+          createdAt: new Date().toISOString() };
+        db.contactMessages.push(m);
+        if (db.contactMessages.length > 500)
+          db.contactMessages = db.contactMessages.slice(-500);
+        audit(user, 'contact.create', m.id);
+        save();
+        return send(res, 201, { ok: true, contactEmail: CONTACT_EMAIL });
       }
 
       // ---- Community admin requests ----
@@ -638,7 +844,8 @@ async function handle(req, res, basePath = '') {
         }
         Object.assign(d, { name, bloodGroup, pincode, city, phone,
           lastDonationDate: str(b.lastDonationDate, 10) || null,
-          available: b.available !== false, consent: true, updatedAt: now });
+          available: b.available !== false, consent: true,
+          recognitionOptIn: b.recognitionOptIn === true, updatedAt: now });
         audit(user, 'donor.upsert', `${bloodGroup} ${pincode} available=${d.available}`);
         save();
         return send(res, 200, { donor: publicDonor(d, user) });
@@ -936,6 +1143,9 @@ async function handle(req, res, basePath = '') {
             open: db.requests.filter(r => r.status === 'open').length,
             fulfilled: db.requests.filter(r => r.status === 'fulfilled').length,
             hospitals: db.hospitals.length, responses: db.responses.length,
+            pendingBlogPosts: db.blogPosts.filter(x => x.status === 'pending').length,
+            pendingVolunteerHours: db.volunteerHours.filter(x => x.status === 'pending').length,
+            contactMessages: db.contactMessages.length,
             pendingAdminRequests: db.adminRequests.filter(r => r.status === 'pending').length,
             communityAdmins: db.adminRequests.filter(r => r.status === 'approved').length });
         if (parts[2] === 'requests' && req.method === 'GET') {
@@ -967,6 +1177,74 @@ async function handle(req, res, basePath = '') {
           save();
           return send(res, 200, { request: publicRequest(r, user) });
         }
+
+        if (parts[2] === 'blog') {
+          if (req.method === 'GET' && !parts[3]) {
+            const status = url.searchParams.get('status') || '';
+            const rows = db.blogPosts.filter(x => !status || x.status === status)
+              .filter(x => blogMatches(x, str(url.searchParams.get('q'), 200)))
+              .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+            return send(res, 200, { count: rows.length,
+              posts: rows.map(x => publicBlogPost(x, user)) });
+          }
+          if (req.method === 'PUT' && parts[3]) {
+            const post = db.blogPosts.find(x => x.id === parts[3]);
+            if (!post) return send(res, 404, { error: 'Blog post not found' });
+            const b = await readBody(req);
+            const next = { approve: 'approved', reject: 'rejected' }[str(b.action, 20)];
+            if (!next) return send(res, 400, { error: 'Action must be approve or reject' });
+            post.status = next; post.decidedBy = user.email;
+            post.decidedAt = new Date().toISOString(); post.updatedAt = post.decidedAt;
+            audit(user, 'admin.blog.' + str(b.action, 20), `${post.id} ${post.title.slice(0, 60)}`);
+            save();
+            return send(res, 200, { post: publicBlogPost(post, user) });
+          }
+          return send(res, 404, { error: 'Not found' });
+        }
+        if (parts[2] === 'volunteer-hours') {
+          if (req.method === 'GET' && !parts[3]) {
+            const status = url.searchParams.get('status') || '';
+            const rows = db.volunteerHours.filter(x => !status || x.status === status)
+              .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+            return send(res, 200, { count: rows.length,
+              entries: rows.map(publicVolunteerHours) });
+          }
+          if (req.method === 'POST' && !parts[3]) {
+            // Admin logs verified hours directly for a user (by email).
+            const b = await readBody(req);
+            const target = db.users.find(u =>
+              u.id === b.userId || u.email.toLowerCase() === str(b.email, 150).toLowerCase());
+            if (!target) return send(res, 404, { error: 'User not found (they must sign in first)' });
+            const hours = Math.round(Number(b.hours) * 10) / 10;
+            if (!(hours > 0 && hours <= 24))
+              return send(res, 400, { error: 'Hours must be between 0 and 24' });
+            const v = { id: crypto.randomUUID(), userId: target.id, hours,
+              activity: str(b.activity, 300) || 'Community volunteering',
+              date: str(b.date, 10) || null, status: 'verified', source: 'admin',
+              createdAt: new Date().toISOString(),
+              decidedBy: user.email, decidedAt: new Date().toISOString() };
+            db.volunteerHours.push(v);
+            audit(user, 'admin.volunteerHours.create', `${v.id} ${target.email} ${hours}h verified`);
+            save();
+            return send(res, 201, { entry: publicVolunteerHours(v) });
+          }
+          if (req.method === 'PUT' && parts[3]) {
+            const v = db.volunteerHours.find(x => x.id === parts[3]);
+            if (!v) return send(res, 404, { error: 'Volunteer-hours entry not found' });
+            const b = await readBody(req);
+            const next = { verify: 'verified', approve: 'verified', reject: 'rejected' }[str(b.action, 20)];
+            if (!next) return send(res, 400, { error: 'Action must be verify or reject' });
+            v.status = next; v.decidedBy = user.email;
+            v.decidedAt = new Date().toISOString();
+            audit(user, 'admin.volunteerHours.' + next, `${v.id} ${v.hours}h`);
+            save();
+            return send(res, 200, { entry: publicVolunteerHours(v) });
+          }
+          return send(res, 404, { error: 'Not found' });
+        }
+        if (parts[2] === 'contact' && req.method === 'GET')
+          return send(res, 200, { count: db.contactMessages.length,
+            messages: [...db.contactMessages].reverse().slice(0, 100) });
         if (parts[2] === 'donors' && req.method === 'GET')
           return send(res, 200, { count: db.donors.length,
             donors: db.donors.map(d => publicDonor(d, user)) });
@@ -1012,4 +1290,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handle, init, canDonate, pincodeScore, COMPATIBLE_DONORS, coordsForPincode, publicStats, shareRequest };
+module.exports = { handle, init, canDonate, pincodeScore, COMPATIBLE_DONORS, coordsForPincode, publicStats, shareRequest, badgesFor, DISCLAIMER, DISCLAIMER_SHORT };

@@ -51,13 +51,13 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   keeps its **own** Render service/URL
   (https://collecting-polls.onrender.com, footer v1.0). Do not move or
   rename it; shared links depend on it. The gateway only links to it.
-- **Gateway** (`sagacious-projects/`, footer v0.15): one Render free
+- **Gateway** (`sagacious-projects/`, footer v0.16): one Render free
   service serving newer POCs under paths, sharing one Google OAuth
   origin/client and one Neon database (separate state table per app):
   - `/` — project index
   - `/trading-analyst/` — Trading Analyst (footer v0.1)
   - `/deals-scanner/` — Deals Scanner (footer v0.2)
-  - `/donor-connect/` — Donor Connect (footer v0.6)
+  - `/donor-connect/` — Donor Connect (footer v0.7)
   - `/<future-poc>/` — future POCs mount the same way
 - Mounting contract for a POC: `server.js` exports
   `handle(req, res, basePath)` and `init()`, still runs standalone
@@ -122,7 +122,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   local Muse scanner. State table `app_state_deals`. Detailed README in
   the folder.
 
-### Donor Connect (`sagacious-projects/apps/donor-connect/`, v0.6, via gateway)
+### Donor Connect (`sagacious-projects/apps/donor-connect/`, v0.7, via gateway)
 
 - Blood donor/request matching: donor registration (blood group,
   pincode, private phone, availability, consent), blood requests
@@ -133,7 +133,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   hospitals/blood banks with admin CRUD + CSV import, OpenStreetMap
   links, live landing stats + Leaflet/OpenStreetMap map
   (hospital/blood-bank markers, open-request markers approx. by pincode,
-  geolocation nearest lists, public `GET /api/stats`), community admins (registered donors request role with reason/area; super-admin owner approves/rejects/revokes; approved admins get all admin powers except managing admins; roles super/admin/user resolved per request), audit log. JSON API designed for future iOS/Android apps.
+  geolocation nearest lists, public `GET /api/stats`), community admins (registered donors request role with reason/area; super-admin owner approves/rejects/revokes; approved admins get all admin powers except managing admins; roles super/admin/user resolved per request), blog/about/contact (seeded guides: donating, requesting, eligibility, after-care, scam safety; user experience/thank-you posts pending admin approval), scam-safety disclaimer on all pages + WhatsApp share text (voluntary unpaid, never pay, verify patient/letter, medical decisions by hospital, platform only connects), recognition medals (first/3/5/10 donations, verified volunteer hours 5/25, community admin; self-reported hours admin-verified, admin can log verified hours; opt-in name-only wall), audit log. JSON API designed for future iOS/Android apps.
   State table `app_state_donorconnect`; logical `dc_` table prefix
   documented in the folder README with the real-tables migration path.
 
