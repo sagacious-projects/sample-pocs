@@ -41,8 +41,7 @@ async function initAuth() {
     google.accounts.id.renderButton($('#googleBtn'),
       { theme: 'outline', size: 'medium', text: 'signin_with' });
   };
-  if (window.google?.accounts) render();
-  else window.addEventListener('load', render);
+  const wait=()=>window.google?.accounts?render():setTimeout(wait,200); wait();
 }
 function renderAuth() {
   $('#whoami').innerHTML = me
