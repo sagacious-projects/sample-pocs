@@ -68,3 +68,4 @@
 - [ ] Search + sort on My polls/forms
 
 - [ ] Merge polls into forms (agreed 2027-01-01, after email fix): one Form model, "Quick poll" preset = 1 radio question with live % bars, migrate existing polls/votes, old ?poll= links redirect, keep site name "Collecting Polls" unchanged.
+- [ ] Groups (agreed concept 2027-01-01): creator-managed groups (HR->developers/employees, teacher->students), CSV upload (name,email) + manual add, select 1+ groups when creating form instead of emails; invited list per form, track who responded/pending, reminder email to pending, restrict form to invited emails (Google sign-in match) as option.
