@@ -1,0 +1,1 @@
+{"description":"Create polls for target groups with custom or 1-10 day durations","engines":{"node":">=18"},"main":"server.js","name":"poll-app","scripts":{"start":"node server.js"},"version":"0.1.0"}
