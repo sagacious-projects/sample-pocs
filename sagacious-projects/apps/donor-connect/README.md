@@ -6,7 +6,7 @@ donors**, contacts stay private until a donor volunteers, and fulfilment
 is tracked unit by unit (donor pledges + blood-bank contributions).
 
 - Live (after deploy): https://sagacious-projects.onrender.com/donor-connect/
-- Footer version: v0.2 (increment every deploy)
+- Footer version: v0.3 (increment every deploy)
 - Testing/draft notice stays in the UI until the owner says otherwise.
   In a real emergency, call the hospital / blood bank directly.
 
@@ -17,8 +17,24 @@ is tracked unit by unit (donor pledges + blood-bank contributions).
   explicit consent. Search by pincode (exact = 100, first-3 = 60,
   first-2 = 30, first digit = 10) and by patient blood group using the
   RBC compatibility matrix (O- universal donor, AB+ universal recipient).
-- **Requests**: patient name (optional), blood group, units needed,
-  hospital, pincode, city, needed-by, contact phone (private), notes.
+- **Requests (easy + shareable)**: one-screen minimal form — blood
+  group, units (default 1), hospital (datalist of known hospitals,
+  pincode auto-filled), pincode, needed-by (default +24h), contact
+  phone (private); patient name/city (default Hyderabad)/notes under
+  "Optional details". On creation a share panel shows a **WhatsApp
+  share button** (`wa.me` prefilled "Urgent: <group> blood needed —
+  <units> unit(s) at <hospital>, <pincode>. Can you donate? <link>"),
+  Copy link, and the public link `/donor-connect/?request=<id>`
+  (also on the creator's request cards). Share-link landing shows the
+  request, then inline donor registration (Google sign-in + donor form
+  prefilled with the request's blood group/pincode/city — donor confirms
+  their own group), then **Volunteer** with pledged units, enabled only
+  if the donor's group is compatible; incompatible donors see why
+  (compatible groups listed) and are asked to share instead. Approved
+  requests are publicly viewable via the link with patient name, notes,
+  responder identities and all phones stripped; pending requests are
+  404 to everyone except creator (sees "awaiting admin approval") and
+  admin, and the landing shows a generic awaiting-approval message.
   Lifecycle: `pending_approval → open` (admin approve) / `rejected`,
   then `fulfilled` (auto when donated + blood-bank units ≥ needed) or
   `cancelled`. Only approved (`open`/`fulfilled`) requests are visible
@@ -77,7 +93,7 @@ today; mobile apps will later send the Google ID token to
 | DELETE | `/donors/me` | user | remove donor profile |
 | GET | `/requests?pincode=&bloodGroup=&mine=1&status=` | user | approved + own requests |
 | POST | `/requests` | user | create request (pending approval) |
-| GET | `/requests/:id` | user | one request (visibility rules apply) |
+| GET | `/requests/:id` | public/user | share-link view: approved public (private fields stripped); pending creator/admin only; includes `sharePath`/`shareText` |
 | POST | `/requests/:id/respond` `{unitsPledged}` | donor | volunteer for a request |
 | POST | `/requests/:id/contributions` `{units,sourceName}` | requester/admin | blood-bank units |
 | POST | `/requests/:id/cancel` | requester/admin | cancel |

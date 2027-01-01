@@ -10,6 +10,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GROUPS = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'];
 let me = null;
+const COMPATIBLE = { 'O-':['O-'], 'O+':['O-','O+'], 'A-':['O-','A-'],
+  'A+':['O-','O+','A-','A+'], 'B-':['O-','B-'], 'B+':['O-','O+','B-','B+'],
+  'AB-':['O-','A-','B-','AB-'], 'AB+':GROUPS };
+const canDonate = (d, r) => (COMPATIBLE[r] || []).includes(d);
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -35,12 +39,15 @@ async function initAuth() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ credential: resp.credential }) });
               me = await api('/api/me');
-              renderAuth(); loadAll();
+              renderAuth(); loadAll(); loadSharedRequest();
               toast('Signed in' + (me.role === 'admin' ? ' (admin)' : ''));
             } catch (e) { toast(e.message); }
           } });
         google.accounts.id.renderButton($('#googleBtn'),
           { theme: 'outline', size: 'medium', text: 'signin_with' });
+        const sharedBtn = $('#sharedGoogleBtn');
+        if (sharedBtn) google.accounts.id.renderButton(sharedBtn,
+          { theme: 'outline', size: 'large', text: 'signin_with' });
       };
       const wait = () => window.google?.accounts ? render() : setTimeout(wait, 200);
       wait();
@@ -183,6 +190,144 @@ $('#locateBtn').onclick = () => {
   { timeout: 10000, maximumAge: 300000 });
 };
 
+
+// ---- Shareable request link ----
+const shareLink = r => location.origin + BASE + '/?request=' + r.id;
+const waLink = r => 'https://wa.me/?text=' + encodeURIComponent(
+  `🩸 Urgent: ${r.bloodGroup} blood needed — ${r.unitsNeeded} unit(s) at ` +
+  `${r.hospitalName}, ${r.pincode}${r.city ? ', ' + r.city : ''}. ` +
+  `Can you donate? ${shareLink(r)}`);
+function shareButtons(r) {
+  return `<div class="actions">
+    <a class="btn whatsapp" href="${esc(waLink(r))}" target="_blank" rel="noopener">💬 Share on WhatsApp</a>
+    <button type="button" class="ghost smallbtn" data-copy="${esc(shareLink(r))}">🔗 Copy link</button>
+  </div><div class="meta shareurl">${esc(shareLink(r))}</div>`;
+}
+function showSharePanel(r) {
+  const el = $('#sharePanel');
+  el.hidden = false;
+  el.innerHTML = `<h2>✅ Request created — share it now</h2>
+    <p><b>${esc(r.bloodGroup)}</b> · ${r.unitsNeeded} unit(s) · ${esc(r.hospitalName)},
+    ${esc(r.pincode)}</p>
+    ${r.status === 'pending_approval'
+      ? '<p class="hint">⏳ Awaiting admin approval — donors can volunteer once approved. You can share the link already.</p>' : ''}
+    ${shareButtons(r)}`;
+  el.scrollIntoView({ behavior: 'smooth' });
+}
+document.addEventListener('click', async e => {
+  const copy = e.target.closest('[data-copy]');
+  if (!copy) return;
+  try { await navigator.clipboard.writeText(copy.dataset.copy); toast('Link copied'); }
+  catch { prompt('Copy this link', copy.dataset.copy); }
+});
+
+let sharedReq = null;
+async function loadSharedRequest() {
+  const id = new URLSearchParams(location.search).get('request');
+  const el = $('#sharedRequest');
+  if (!id) { el.hidden = true; return; }
+  el.hidden = false;
+  try {
+    const d = await api('/api/requests/' + encodeURIComponent(id));
+    sharedReq = d.request;
+    renderSharedRequest();
+  } catch {
+    sharedReq = null;
+    el.innerHTML = `<article class="card"><h2>🩸 Blood request</h2>
+      <p>⏳ This request is awaiting admin approval, or the link is no longer
+      active. If you created it, sign in above to see its status.</p>
+      <span id="sharedGoogleBtn"></span></article>`;
+    if (!me) initAuth();
+  }
+}
+function renderSharedRequest() {
+  const r = sharedReq, el = $('#sharedRequest');
+  if (!r) return;
+  const f = r.fulfilment;
+  const mine = (r.responses || []).find(x => x.isMe && x.stage !== 'withdrawn');
+  let action = '';
+  if (r.status === 'pending_approval')
+    action = '<p class="hint">⏳ Awaiting admin approval — donors can volunteer once approved.</p>';
+  else if (r.status !== 'open')
+    action = `<p class="hint">This request is ${esc(r.status)}.</p>`;
+  else if (r.isMine)
+    action = '<p class="hint">This is your request.</p>';
+  else if (mine)
+    action = `<p>✅ You volunteered (${mine.unitsPledged} unit(s), ${esc(mine.stage)}).
+      ${r.contactPhone ? 'Requester: 📞 ' + esc(r.contactPhone) : ''}</p>`;
+  else if (!me)
+    action = `<p><b>Can you donate?</b> Sign in, register as a donor in
+      30 seconds, then volunteer.</p><span id="sharedGoogleBtn"></span>`;
+  else if (!me.donor)
+    action = `<h3>Register as a donor to volunteer</h3>
+      <form id="sharedDonorForm" class="form">
+        <input name="name" placeholder="Your name" value="${esc(me.name || '')}">
+        <label>Your blood group
+          <select name="bloodGroup" required></select></label>
+        <input name="pincode" inputmode="numeric" maxlength="6" required
+          placeholder="Your pincode" value="${esc(r.pincode)}">
+        <input name="city" placeholder="City" value="${esc(r.city || 'Hyderabad')}">
+        <input name="phone" required placeholder="Phone (shared only with this requester if you volunteer)">
+        <label class="check"><input type="checkbox" name="consent" required>
+          I consent to being listed (without my phone) for matching</label>
+        <button type="submit">Register as donor</button>
+      </form>`;
+  else if (!canDonate(me.donor.bloodGroup, r.bloodGroup))
+    action = `<p>🚫 Your <b>${esc(me.donor.bloodGroup)}</b> blood cannot be given
+      to a <b>${esc(r.bloodGroup)}</b> patient. Compatible donor groups:
+      ${COMPATIBLE[r.bloodGroup].join(', ')}. Please share this request instead 🙏</p>
+      <button type="button" disabled>Volunteer to donate</button>`;
+  else if (!me.donor.available)
+    action = `<p>Your donor profile is set to unavailable. Mark yourself
+      available in the Donate tab to volunteer.</p>
+      <button type="button" disabled>Volunteer to donate</button>`;
+  else
+    action = `<p>✅ Your <b>${esc(me.donor.bloodGroup)}</b> blood can help this
+      ${esc(r.bloodGroup)} patient.</p>
+      <div class="actions"><label>Units
+        <input id="pledgeUnits" type="number" min="1" max="5" value="1"></label>
+      <button type="button" id="volunteerBtn">🩸 Volunteer to donate</button></div>`;
+  el.innerHTML = `<article class="card sharedcard">
+    <div class="cardhead"><span class="group">${esc(r.bloodGroup)}</span>
+      <div><b>${r.unitsNeeded} unit(s) needed</b> at ${esc(r.hospitalName)}
+      <div class="meta">${esc(r.pincode)} ${esc(r.city || '')}
+      ${r.neededBy ? '· needed by ' + esc(String(r.neededBy).replace('T', ' ')) : ''}
+      · <span class="badge ${esc(r.status)}">${esc(r.status.replace('_', ' '))}</span></div></div></div>
+    <div class="meta">Fulfilled ${f.unitsFulfilled}/${f.unitsNeeded} ·
+      still needed ${f.unitsRemaining} · compatible donors:
+      ${COMPATIBLE[r.bloodGroup].join(', ')} ·
+      <a href="${esc(r.mapsUrl)}" target="_blank" rel="noopener">Map ↗</a></div>
+    ${action}
+    <h3>Share this request</h3>${shareButtons(r)}
+  </article>`;
+  const sel = document.querySelector('#sharedDonorForm [name=bloodGroup]');
+  if (sel) { fillGroups(sel); sel.value = r.bloodGroup; }
+  const form = $('#sharedDonorForm');
+  if (form) form.onsubmit = async e => {
+    e.preventDefault();
+    const b = Object.fromEntries(new FormData(e.target));
+    b.available = true; b.consent = e.target.elements.consent.checked;
+    try {
+      const d = await api('/api/donors/me', { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+      me.donor = d.donor; renderAuth(); renderSharedRequest();
+      toast(canDonate(d.donor.bloodGroup, r.bloodGroup)
+        ? 'Registered — you can volunteer now' : 'Registered as donor');
+    } catch (err) { toast(err.message); }
+  };
+  const vol = $('#volunteerBtn');
+  if (vol) vol.onclick = async () => {
+    try {
+      const d = await api(`/api/requests/${r.id}/respond`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unitsPledged: Number($('#pledgeUnits').value || 1) }) });
+      sharedReq = d.request; renderSharedRequest(); loadRequests(); loadLanding();
+      toast('Thank you! Contact details are now shared for this request.');
+    } catch (err) { toast(err.message); }
+  };
+  if (!me) initAuth();
+}
+
 // ---- Tabs ----
 $('#tabs').addEventListener('click', e => {
   const btn = e.target.closest('[data-tab]');
@@ -229,7 +374,10 @@ function requestCard(r, adminView) {
     ${responses}
     <div class="actions">
       ${r.status === 'open' && !r.isMine
-        ? `<button class="smallbtn" data-respond="${r.id}">I can donate</button>` : ''}
+        ? (me?.donor && !canDonate(me.donor.bloodGroup, r.bloodGroup)
+          ? `<button class="smallbtn" disabled title="Your ${esc(me.donor.bloodGroup)} cannot donate to ${esc(r.bloodGroup)}">I can donate (${esc(me.donor.bloodGroup)} ✗)</button>`
+          : `<button class="smallbtn" data-respond="${r.id}">I can donate</button>`) : ''}
+      ${r.isMine ? shareButtons(r) : ''}
       ${r.isMine && ['pending_approval', 'open'].includes(r.status)
         ? `<button class="smallbtn ghost" data-cancel="${r.id}">Cancel request</button>
            <button class="smallbtn ghost" data-contrib="${r.id}">+ Blood-bank units</button>` : ''}
@@ -258,10 +406,12 @@ $('#requestForm').onsubmit = async e => {
   const b = Object.fromEntries(new FormData(e.target));
   b.unitsNeeded = Number(b.unitsNeeded);
   try {
-    await api('/api/requests', { method: 'POST',
+    const d = await api('/api/requests', { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
-    toast('Submitted — visible to donors after admin approval');
-    e.target.reset(); $('#reqMine').checked = true; loadRequests();
+    toast('Request created — share the link');
+    showSharePanel(d.request);
+    e.target.reset(); setRequestDefaults();
+    $('#reqMine').checked = true; loadRequests();
   } catch (err) { toast(err.message); }
 };
 document.addEventListener('click', async e => {
@@ -395,5 +545,23 @@ fillGroups($('#reqGroup'), 'Donor group (any)');
 fillGroups($('#donorForGroup'), 'For patient group (any)');
 fillGroups(document.querySelector('#requestForm [name=bloodGroup]'));
 fillGroups(document.querySelector('#donorForm [name=bloodGroup]'));
-initAuth().then(loadAll);
+function setRequestDefaults() {
+  const f = $('#requestForm');
+  const d = new Date(Date.now() + 24 * 3600e3);
+  f.elements.neededBy.value = d.toISOString().slice(0, 16);
+  f.elements.unitsNeeded.value = 1;
+  f.elements.city.value = 'Hyderabad';
+}
+setRequestDefaults();
+api('/api/hospitals').then(d => {
+  $('#hospitalNames').innerHTML = d.hospitals.map(h =>
+    `<option value="${esc(h.name)}" data-pincode="${esc(h.pincode)}">`).join('');
+  $('#requestForm').elements.hospitalName.addEventListener('change', e => {
+    const opt = [...$('#hospitalNames').options]
+      .find(o => o.value === e.target.value);
+    if (opt) $('#requestForm').elements.pincode.value = opt.dataset.pincode;
+  });
+}).catch(() => {});
+loadSharedRequest();
+initAuth().then(() => { loadAll(); loadSharedRequest(); });
 setInterval(loadLanding, 60000); // keep landing stats/map live

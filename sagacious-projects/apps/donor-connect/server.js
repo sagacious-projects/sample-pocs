@@ -284,6 +284,26 @@ function publicRequest(req, viewer) {
     mapsUrl: mapsLink(`${req.hospitalName} ${req.pincode} ${req.city}`),
     createdAt: req.createdAt, updatedAt: req.updatedAt };
 }
+// Share-link view: approved requests are public via /?request=<id>, but
+// patient name, notes, responder identities and all phones stay private
+// unless the viewer is requester/admin/a responder (publicRequest rules).
+function shareRequest(req, viewer, basePath = '') {
+  const full = publicRequest(req, viewer);
+  const privileged = viewer && (full.isMine || isAdmin(viewer) ||
+    full.contactPhone !== null);
+  if (!privileged) {
+    full.patientName = null;
+    full.notes = '';
+    full.responses = [];
+    full.contributions = (full.contributions || [])
+      .map(c => ({ units: c.units, sourceName: c.sourceName, at: c.at }));
+  }
+  full.sharePath = `${basePath}/?request=${req.id}`;
+  full.shareText = `Urgent: ${req.bloodGroup} blood needed - ` +
+    `${req.unitsNeeded} unit(s) at ${req.hospitalName}, ${req.pincode}` +
+    `${req.city ? ', ' + req.city : ''}. Can you donate?`;
+  return full;
+}
 const publicHospital = h => ({ ...h,
   lat: validLat(h.lat) ? Number(h.lat) : coordsForPincode(h.pincode).lat,
   lng: validLng(h.lng) ? Number(h.lng) : coordsForPincode(h.pincode).lng,
@@ -535,7 +555,7 @@ async function handle(req, res, basePath = '') {
         if (needLogin(res, user)) return;
         const b = await readBody(req);
         const bloodGroup = str(b.bloodGroup, 3).toUpperCase();
-        const unitsNeeded = Math.floor(Number(b.unitsNeeded));
+        const unitsNeeded = b.unitsNeeded === undefined || b.unitsNeeded === '' ? 1 : Math.floor(Number(b.unitsNeeded));
         const pincode = str(b.pincode, 6);
         if (!BLOOD_GROUPS.includes(bloodGroup))
           return send(res, 400, { error: 'Valid blood group required' });
@@ -551,25 +571,27 @@ async function handle(req, res, basePath = '') {
         const r = { id: crypto.randomUUID(), requesterId: user.id,
           patientName: str(b.patientName, 100) || null, bloodGroup,
           unitsNeeded, hospitalName: str(b.hospitalName, 150), pincode,
-          city: str(b.city, 80), neededBy: str(b.neededBy, 30) || null,
+          city: str(b.city, 80) || 'Hyderabad',
+          neededBy: str(b.neededBy, 30) || new Date(Date.now() + 24 * 3600e3).toISOString().slice(0, 16),
           contactPhone: str(b.contactPhone, 20), notes: str(b.notes, 500),
           status: 'pending_approval', contributions: [],
           createdAt: now, updatedAt: now };
         db.requests.push(r);
         audit(user, 'request.create', `${r.id} ${bloodGroup} x${unitsNeeded} ${pincode}`);
         save();
-        return send(res, 201, { request: publicRequest(r, user) });
+        return send(res, 201, { request: shareRequest(r, user, basePath) });
       }
       if (parts[1] === 'requests' && parts[2]) {
-        if (needLogin(res, user)) return;
         const r = db.requests.find(x => x.id === parts[2]);
         if (!r) return send(res, 404, { error: 'Request not found' });
-        const visible = isAdmin(user) || r.requesterId === user.id ||
-          ['open', 'fulfilled'].includes(r.status);
+        const approvedPublic = ['open', 'fulfilled'].includes(r.status);
+        const visible = approvedPublic ||
+          (user && (isAdmin(user) || r.requesterId === user.id));
         if (!visible) return send(res, 404, { error: 'Request not found' });
-
+        // Share-link landing: approved requests viewable without login.
         if (req.method === 'GET' && !parts[3])
-          return send(res, 200, { request: publicRequest(r, user) });
+          return send(res, 200, { request: shareRequest(r, user, basePath) });
+        if (needLogin(res, user)) return;
 
         if (req.method === 'POST' && parts[3] === 'cancel') {
           if (!(isAdmin(user) || r.requesterId === user.id))
@@ -601,7 +623,7 @@ async function handle(req, res, basePath = '') {
           if (!donor || !donor.available || !donor.consent)
             return send(res, 400, { error: 'Register as an available donor first' });
           if (!canDonate(donor.bloodGroup, r.bloodGroup))
-            return send(res, 400, { error: `${donor.bloodGroup} cannot donate to ${r.bloodGroup}` });
+            return send(res, 400, { error: `Your ${donor.bloodGroup} blood cannot be given to a ${r.bloodGroup} patient. Compatible donor groups: ${COMPATIBLE_DONORS[r.bloodGroup].join(', ')}` });
           if (db.responses.some(x => x.requestId === r.id && x.userId === user.id &&
               x.stage !== 'withdrawn'))
             return send(res, 400, { error: 'You have already responded to this request' });
@@ -801,4 +823,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handle, init, canDonate, pincodeScore, COMPATIBLE_DONORS, coordsForPincode, publicStats };
+module.exports = { handle, init, canDonate, pincodeScore, COMPATIBLE_DONORS, coordsForPincode, publicStats, shareRequest };

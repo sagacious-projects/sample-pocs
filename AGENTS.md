@@ -51,13 +51,13 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   keeps its **own** Render service/URL
   (https://collecting-polls.onrender.com, footer v1.0). Do not move or
   rename it; shared links depend on it. The gateway only links to it.
-- **Gateway** (`sagacious-projects/`, footer v0.11): one Render free
+- **Gateway** (`sagacious-projects/`, footer v0.12): one Render free
   service serving newer POCs under paths, sharing one Google OAuth
   origin/client and one Neon database (separate state table per app):
   - `/` — project index
   - `/trading-analyst/` — Trading Analyst (footer v0.1)
   - `/deals-scanner/` — Deals Scanner (footer v0.2)
-  - `/donor-connect/` — Donor Connect (footer v0.2)
+  - `/donor-connect/` — Donor Connect (footer v0.3)
   - `/<future-poc>/` — future POCs mount the same way
 - Mounting contract for a POC: `server.js` exports
   `handle(req, res, basePath)` and `init()`, still runs standalone
@@ -122,14 +122,14 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   local Muse scanner. State table `app_state_deals`. Detailed README in
   the folder.
 
-### Donor Connect (`sagacious-projects/apps/donor-connect/`, v0.2, via gateway)
+### Donor Connect (`sagacious-projects/apps/donor-connect/`, v0.3, via gateway)
 
 - Blood donor/request matching: donor registration (blood group,
   pincode, private phone, availability, consent), blood requests
   admin-approved before donors see them, pincode + compatibility
   search, contacts disclosed only after a donor volunteers, response
   stages (responded/confirmed/donated/completed/withdrawn),
-  multi-donor + blood-bank fulfilment tracking, seeded Hyderabad
+  multi-donor + blood-bank fulfilment tracking, easy one-screen request creation with WhatsApp/copy share link (`?request=<id>` public landing, inline donor registration, compatibility-gated volunteering), seeded Hyderabad
   hospitals/blood banks with admin CRUD + CSV import, OpenStreetMap
   links, live landing stats + Leaflet/OpenStreetMap map
   (hospital/blood-bank markers, open-request markers approx. by pincode,

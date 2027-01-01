@@ -56,3 +56,13 @@ a{color:#b91c1c}
 .nearestgrid h3{font-size:16px;margin:14px 0 6px}
 .near{padding:8px 0;border-top:1px solid #eee;font-size:14px}
 @media(max-width:640px){#map{height:300px}.nearestgrid{grid-template-columns:1fr}}
+.btn{display:inline-block;background:#b91c1c;color:#fff;border-radius:999px;padding:10px 20px;font-weight:600;text-decoration:none}
+.btn.whatsapp{background:#25d366;color:#063}
+.sharepanel{border-color:#fecaca;background:#fff7f7}
+.sharepanel h2{margin-top:0}
+.sharedcard{border-color:#fecaca}
+.shareurl{word-break:break-all}
+button:disabled{opacity:.45;cursor:not-allowed}
+.form label{display:grid;gap:4px;font-size:14px}
+.form details{display:grid;gap:10px}
+.actions input{width:70px;padding:8px;border:1px solid #ddd;border-radius:10px}

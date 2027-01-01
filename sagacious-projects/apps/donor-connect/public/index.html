@@ -26,6 +26,9 @@
   </header>
 
 
+  <section id="sharedRequest" hidden aria-label="Shared blood request"></section>
+  <section id="sharePanel" class="card sharepanel" hidden aria-label="Share your request"></section>
+
   <section id="landing" aria-label="Live overview">
     <div class="landinghead">
       <h2>Live near Hyderabad</h2>
@@ -58,19 +61,29 @@
       <button type="button" id="reqSearch">Search</button>
     </div>
     <div id="requestList"><p class="empty">Sign in to see approved blood requests.</p></div>
-    <h2>Request blood</h2>
+    <h2>🩸 Request blood — 30 seconds</h2>
     <form id="requestForm" class="form">
-      <input name="patientName" placeholder="Patient name (optional)">
-      <select name="bloodGroup" required></select>
-      <input name="unitsNeeded" type="number" min="1" max="50" value="1" required placeholder="Units needed">
-      <input name="hospitalName" required placeholder="Hospital name">
-      <input name="pincode" inputmode="numeric" maxlength="6" required placeholder="Hospital pincode">
-      <input name="city" placeholder="City" value="Hyderabad">
-      <input name="neededBy" type="datetime-local">
-      <input name="contactPhone" required placeholder="Your phone (private)">
-      <textarea name="notes" placeholder="Notes (ward, component needed, etc.)"></textarea>
-      <button type="submit">Submit for admin approval</button>
-      <p class="hint">Requests become visible to donors only after admin approval.</p>
+      <label>Blood group
+        <select name="bloodGroup" required></select></label>
+      <label>Units needed
+        <input name="unitsNeeded" type="number" min="1" max="50" value="1" required></label>
+      <label>Hospital
+        <input name="hospitalName" required list="hospitalNames" placeholder="Start typing hospital name"></label>
+      <datalist id="hospitalNames"></datalist>
+      <label>Hospital pincode
+        <input name="pincode" inputmode="numeric" maxlength="6" required placeholder="e.g. 500075"></label>
+      <label>Needed by
+        <input name="neededBy" type="datetime-local"></label>
+      <label>Your phone (private — shared only with donors who volunteer)
+        <input name="contactPhone" required placeholder="Mobile number"></label>
+      <details><summary>Optional details</summary>
+        <input name="patientName" placeholder="Patient name (optional)">
+        <input name="city" placeholder="City" value="Hyderabad">
+        <textarea name="notes" placeholder="Notes (ward, component needed, etc.)"></textarea>
+      </details>
+      <button type="submit">Create request &amp; get share link</button>
+      <p class="hint">You get a WhatsApp-ready link instantly. The request
+        becomes visible to donors after admin approval.</p>
     </form>
   </section>
 
@@ -132,7 +145,7 @@
     <pre id="auditBox" class="logbox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Donor Connect · Sagacious Projects · v0.2</footer>
+<footer class="sitefoot">Donor Connect · Sagacious Projects · v0.3</footer>
 <div id="toast"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
   integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
