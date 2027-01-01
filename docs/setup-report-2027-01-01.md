@@ -190,22 +190,29 @@ can be understood, repeated, or handed over later.
 
 ## 10. Email (Gmail sending) configuration — final step
 
-<!-- EMAIL-SETUP-RESULT: updated when the Gmail credential setup completes -->
+**Result: completed 1 January 2027, ~16:20 IST.**
 
 1. Code side was already done in §6 (immediate email per vote via Gmail
    API, queue-to-outbox fallback).
-2. Credential setup (in progress at time of writing):
-   - Create a dedicated OAuth client **"Collecting Polls Mail"** in the
-     Sagacious Projects Google Cloud project, with redirect URI
-     `https://developers.google.com/oauthplayground`.
-   - In Google OAuth Playground, using those own credentials, authorise
-     scope `https://www.googleapis.com/auth/gmail.send` as
-     sagacious.projects@gmail.com and exchange the code for a
-     **refresh token**.
-   - Store `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`,
+2. Credential setup — done step by step:
+   - Created a dedicated OAuth client **"Collecting Polls Mail"**
+     (Web application) in the Sagacious Projects Google Cloud project,
+     with redirect URI `https://developers.google.com/oauthplayground`.
+   - In Google OAuth Playground, configured "Use your own OAuth
+     credentials" with that client, selected only scope
+     `https://www.googleapis.com/auth/gmail.send`, and authorised as
+     sagacious.projects@gmail.com.
+   - Google showed an unverified-app warning (expected: gmail.send is a
+     sensitive scope and the app is our own). The owner explicitly
+     approved continuing past it; the consent screen showed only
+     send-email permission, and consent was granted.
+   - Exchanged the authorisation code for a **refresh token** in
+     OAuth Playground.
+   - Stored `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`,
      `GMAIL_REFRESH_TOKEN` **only** in the Render service's secret
-     environment settings — never in chat, this report, or the repo.
-   - Saving env vars triggers a Render redeploy.
+     environment settings (collecting-polls → Environment) — never in
+     chat, this report, or the repo. Verified present in the saved list.
+   - Saving the env vars triggered a Render redeploy.
 
 ## 11. Commit history (main branch)
 
@@ -219,6 +226,8 @@ can be understood, repeated, or handed over later.
 | `5fec756` | Render blueprint for free deployment |
 | `638feec` | Privacy policy page for Google OAuth publishing |
 | `5b07a41` | Prominent red sample/testing banner at top |
+| `05f90bb` | This detailed setup report |
+| (next) | Report updated with completed email configuration |
 
 ## 12. Accounts and URLs summary
 
