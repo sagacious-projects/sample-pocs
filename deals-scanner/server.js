@@ -1,10 +1,13 @@
 // Deals Scanner — zero-dependency Node server.
 // Scans grocery portals (FirstClub first) for genuine deals: price history
 // is stored so a "discount" can be judged against what the item usually
-// costs, not just its (often inflated) MRP. No user login. JSON API is
+// costs, not just its (often inflated) MRP. Browsing is public; Google
+// sign-in unlocks per-user expected prices and tracked items (admin's
+// expected prices act as labelled defaults for everyone else). JSON API is
 // designed for an AI assistant to filter per-user; logs are exposed in the
 // UI and via API so analysis needs no server access.
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -20,6 +23,9 @@ const SCAN_STALE_MS = 6 * 60 * 60 * 1000;
 const LOG_MAX = 300;
 const HISTORY_MAX = 200; // points kept per product
 const INGEST_TOKEN = process.env.INGEST_TOKEN || ''; // optional; unset = open (POC)
+// Same Google OAuth client/origin as the gateway (env is shared by mounts).
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const ADMIN_EMAIL = 'nithin.krishna.t@gmail.com';
 
 const PORTALS = [
   { id: 'firstclub', name: 'FirstClub', enabled: true },
@@ -50,6 +56,10 @@ function ensureShape() {
   db.products ||= {};  // fsn -> {fsn,portal,brand,name,qty,cat,mrp,price,off,stock,updatedAt}
   db.history ||= {};   // fsn -> [{t,price,off,mrp}]
   db.logs ||= [];      // [{t,level,msg}] ring buffer
+  db.users ||= [];     // [{id,sub,name,email,role,createdAt}]
+  db.sessions ||= {};  // token -> userId
+  db.prefs ||= {};     // userId -> fsn -> {expectedPrice,notWorth,tracked,updatedAt}
+  db.adminDefaults ||= {}; // fsn -> {expectedPrice,notWorth,updatedAt} (admin-set)
   db.lastScanAt ||= null;
   db.lastScanSource ||= null;
 }
@@ -180,7 +190,7 @@ function walk(o, fn) {
 // this starts working unchanged.
 async function scanFirstClub() {
   const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json',
-    'Source': 'demand_app', 'App-Version': '264457', 'User-Agent': 'deals-scanner/0.1' };
+    'Source': 'demand_app', 'App-Version': '264457', 'User-Agent': 'deals-scanner/0.2' };
   const products = {};
   let failures = 0;
   for (const term of SEARCH_TERMS) {
@@ -226,6 +236,82 @@ function scan() {
   return scanning;
 }
 
+// ---- Auth (Google Sign-In, tokeninfo verification; same as trading-analyst) ----
+const roleFor = email =>
+  String(email || '').toLowerCase() === ADMIN_EMAIL ? 'admin' : 'user';
+const publicUser = u => u && ({ id: u.id, name: u.name, email: u.email, role: u.role });
+function sessionUser(req) {
+  const m = (req.headers.cookie || '').match(/deals_session=([a-f0-9]+)/);
+  if (!m) return null;
+  const user = db.users.find(u => u.id === db.sessions[m[1]]) || null;
+  if (user) user.role = roleFor(user.email); // role follows the email, always
+  return user;
+}
+async function verifyGoogleToken(credential) {
+  try {
+    const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' +
+      encodeURIComponent(credential));
+    if (!r.ok) return null;
+    const info = await r.json();
+    if (GOOGLE_CLIENT_ID && info.aud !== GOOGLE_CLIENT_ID) return null;
+    if (!info.sub || !info.email) return null;
+    return { sub: info.sub, name: info.name || info.email, email: info.email };
+  } catch { return null; }
+}
+
+// Per-user prefs. Expected price minimum is Rs 1: entering 0 means
+// "not worth it" and is stored as expectedPrice 1 + notWorth flag.
+function normaliseExpected(v) {
+  if (v === null || v === '') return { expectedPrice: null, notWorth: false };
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 1000000)
+    throw new Error('Expected price must be between 0 and 1000000');
+  if (n === 0) return { expectedPrice: 1, notWorth: true };
+  return { expectedPrice: Math.max(1, r2(n)), notWorth: false };
+}
+function setPref(user, fsn, patch) {
+  if (!db.products[fsn]) throw new Error('Product not found: ' + fsn);
+  const mine = db.prefs[user.id] ||= {};
+  const cur = mine[fsn] || { expectedPrice: null, notWorth: false, tracked: false };
+  if ('expectedPrice' in patch || 'notWorth' in patch) {
+    const norm = normaliseExpected(
+      patch.notWorth === true ? 0 : patch.expectedPrice);
+    cur.expectedPrice = norm.expectedPrice;
+    cur.notWorth = norm.notWorth;
+    // Admin's expected prices double as defaults shown to other users.
+    if (user.role === 'admin') {
+      if (norm.expectedPrice == null) delete db.adminDefaults[fsn];
+      else db.adminDefaults[fsn] = { ...norm, updatedAt: new Date().toISOString() };
+    }
+  }
+  if ('tracked' in patch) cur.tracked = !!patch.tracked;
+  cur.updatedAt = new Date().toISOString();
+  mine[fsn] = cur;
+  const p = db.products[fsn];
+  log('info', `pref: ${user.email} (${user.role}) ${p.brand} ${p.name} [${fsn}] ` +
+    `expected=${cur.expectedPrice ?? '-'}${cur.notWorth ? ' (not worth)' : ''} tracked=${cur.tracked}`);
+  save();
+  return cur;
+}
+// Attach the viewer's expected price / tracked flag to an analysed deal.
+// Own value wins; otherwise the admin default is shown, labelled as such.
+function withPrefs(deal, user) {
+  const own = user ? db.prefs[user.id]?.[deal.fsn] : null;
+  const def = db.adminDefaults[deal.fsn] || null;
+  const src = own?.expectedPrice != null ? 'own'
+    : def?.expectedPrice != null ? 'admin' : null;
+  const exp = src === 'own' ? own : src === 'admin' ? def : null;
+  const diff = exp ? r2(deal.price - exp.expectedPrice) : null;
+  return { ...deal,
+    userExpectedPrice: exp ? exp.expectedPrice : null,
+    expectedSource: src,
+    notWorth: !!exp?.notWorth,
+    tracked: !!own?.tracked,
+    diffFromExpected: diff,
+    diffFromExpectedPct: exp && !exp.notWorth ? r2(diff / exp.expectedPrice * 100) : null,
+    atOrBelowExpected: exp ? deal.price <= exp.expectedPrice : null };
+}
+
 // ---- HTTP ----
 const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -262,7 +348,7 @@ function rateLimited(ip) {
   return hits.length > 30;
 }
 
-function dealsQuery(url) {
+function dealsQuery(url, user = null) {
   const portal = url.searchParams.get('portal') || 'firstclub';
   const category = (url.searchParams.get('category') || '').toLowerCase();
   const minOff = Number(url.searchParams.get('minOff') || 0);
@@ -270,10 +356,12 @@ function dealsQuery(url) {
   const q = (url.searchParams.get('q') || '').toLowerCase();
   const limit = Math.min(Math.max(Number(url.searchParams.get('limit') || 200), 1), 2000);
   const sort = url.searchParams.get('sort') || 'off';
+  const trackedOnly = ['1', 'true'].includes(url.searchParams.get('tracked') || '') ||
+    ['1', 'true'].includes(url.searchParams.get('trackedOnly') || '');
   let rows = Object.values(db.products)
     .filter(p => p.portal === portal && p.stock !== false)
-    .map(analyse)
-    .filter(p => p.off >= minOff
+    .map(p => withPrefs(analyse(p), user))
+    .filter(p => (!trackedOnly || p.tracked) && p.off >= minOff
       && (!category || p.cat.toLowerCase() === category)
       && (!verdict || p.verdict === verdict)
       && (!q || `${p.brand} ${p.name} ${p.cat}`.toLowerCase().includes(q)));
@@ -283,7 +371,8 @@ function dealsQuery(url) {
     : (a, b) => b.off - a.off);
   const categories = [...new Set(Object.values(db.products)
     .filter(p => p.portal === portal).map(p => p.cat))].sort();
-  return { portal, count: rows.length, returned: Math.min(rows.length, limit),
+  return { portal, user: publicUser(user), trackedOnly,
+    count: rows.length, returned: Math.min(rows.length, limit),
     lastScanAt: db.lastScanAt, lastScanSource: db.lastScanSource,
     categories, deals: rows.slice(0, limit) };
 }
@@ -293,22 +382,72 @@ async function handle(req, res, basePath = '') {
   if (basePath && url.pathname.startsWith(basePath))
     url.pathname = url.pathname.slice(basePath.length) || '/';
   const parts = url.pathname.split('/').filter(Boolean);
+  const cookiePath = basePath || '/';
+  const user = sessionUser(req);
 
   if (parts[0] === 'api') {
     try {
       if (req.method === 'POST' && rateLimited(req.socket.remoteAddress || ''))
         return send(res, 429, { error: 'Too many requests' });
+      if (parts[1] === 'config' && req.method === 'GET')
+        return send(res, 200, { googleClientId: GOOGLE_CLIENT_ID || null });
+      if (parts[1] === 'me' && req.method === 'GET')
+        return send(res, 200, publicUser(user));
+      if (parts[1] === 'auth' && parts[2] === 'google' && req.method === 'POST') {
+        const b = await readBody(req);
+        const profile = b.credential ? await verifyGoogleToken(b.credential) : null;
+        if (!profile) return send(res, 401, { error: 'Google sign-in could not be verified' });
+        let u = db.users.find(x => x.sub === profile.sub);
+        if (!u) {
+          u = { id: crypto.randomUUID(), sub: profile.sub, name: profile.name,
+            email: profile.email, role: roleFor(profile.email),
+            createdAt: new Date().toISOString() };
+          db.users.push(u);
+        } else { u.name = profile.name; u.email = profile.email; u.role = roleFor(u.email); }
+        const token = crypto.randomBytes(24).toString('hex');
+        db.sessions[token] = u.id;
+        log('info', `sign-in: ${u.email} (${u.role})`);
+        save();
+        res.writeHead(200, { 'Content-Type': 'application/json', ...SEC_HEADERS,
+          'Set-Cookie': `deals_session=${token}; HttpOnly; Secure; Path=${cookiePath}; SameSite=Lax; Max-Age=${30 * 86400}` });
+        return res.end(JSON.stringify(publicUser(u)));
+      }
+      if (parts[1] === 'auth' && parts[2] === 'logout' && req.method === 'POST') {
+        const m = (req.headers.cookie || '').match(/deals_session=([a-f0-9]+)/);
+        if (m) delete db.sessions[m[1]];
+        save();
+        res.writeHead(200, { 'Content-Type': 'application/json', ...SEC_HEADERS,
+          'Set-Cookie': `deals_session=; HttpOnly; Secure; Path=${cookiePath}; Max-Age=0` });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+      if (parts[1] === 'prefs' && req.method === 'GET') {
+        if (!user) return send(res, 401, { error: 'Sign in first' });
+        return send(res, 200, { user: publicUser(user),
+          prefs: db.prefs[user.id] || {}, adminDefaults: db.adminDefaults });
+      }
+      if (parts[1] === 'prefs' && req.method === 'PUT') {
+        if (!user) return send(res, 401, { error: 'Sign in first' });
+        const b = await readBody(req);
+        if (b.fsn) return send(res, 200, { fsn: b.fsn, pref: setPref(user, String(b.fsn), b) });
+        if (b.prefs && typeof b.prefs === 'object') {
+          const out = {};
+          for (const [fsn, patch] of Object.entries(b.prefs))
+            out[fsn] = setPref(user, fsn, patch || {});
+          return send(res, 200, { prefs: out });
+        }
+        return send(res, 400, { error: 'Expected {fsn, expectedPrice?, tracked?}' });
+      }
       if (parts[1] === 'portals' && req.method === 'GET')
         return send(res, 200, { portals: PORTALS, lastScanAt: db.lastScanAt,
           lastScanSource: db.lastScanSource,
           productCount: Object.keys(db.products).length });
       if (parts[1] === 'deals' && req.method === 'GET')
-        return send(res, 200, dealsQuery(url));
+        return send(res, 200, dealsQuery(url, user));
       if (parts[1] === 'products' && parts[2] && req.method === 'GET') {
         const fsn = decodeURIComponent(parts[2]);
         const p = db.products[fsn];
         if (!p) return send(res, 404, { error: 'Product not found' });
-        return send(res, 200, { product: analyse(p), history: db.history[fsn] || [] });
+        return send(res, 200, { product: withPrefs(analyse(p), user), history: db.history[fsn] || [] });
       }
       if (parts[1] === 'logs' && req.method === 'GET') {
         const limit = Math.min(Number(url.searchParams.get('limit') || 100), LOG_MAX);

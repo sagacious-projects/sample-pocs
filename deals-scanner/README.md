@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v0.1**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v0.2**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -9,7 +9,9 @@ deal is judged against what the item *usually* costs.
 
 Runs under the Sagacious Projects gateway at **`/deals-scanner/`**
 (https://sagacious-projects.onrender.com/deals-scanner/) and standalone.
-**No user login** — anyone can view deals, logs and the JSON API.
+**Browsing is public** — anyone can view deals, logs and the JSON API.
+Google sign-in (same gateway OAuth client/origin as Trading Analyst)
+unlocks per-user expected prices and ⭐ tracking.
 
 ## Portals
 
@@ -46,7 +48,14 @@ State (Neon JSONB row `app_state_deals` on the gateway DB, local
 - `history`: `fsn -> [{t, price, off, mrp}]`, appended on each scan/ingest
   when the price changes, or once a day (so stability is visible too);
   capped at 200 points/product.
-- `logs`: ring buffer (300) of scan/ingest/API events.
+- `logs`: ring buffer (300) of scan/ingest/API/pref events.
+- `users` / `sessions`: Google sign-ins; role is derived from the email
+  (`nithin.krishna.t@gmail.com` = `admin`, everyone else `user`).
+- `prefs`: `userId -> fsn -> {expectedPrice, notWorth, tracked, updatedAt}`
+  — each user's own expected price / tracked flag, only for their account.
+- `adminDefaults`: `fsn -> {expectedPrice, notWorth, updatedAt}` — when the
+  admin sets an expected price it also becomes the default shown to users
+  who have not set their own (labelled "Admin expected (default)").
 
 Per product, `analyse()` computes from history:
 
@@ -64,6 +73,18 @@ Per product, `analyse()` computes from history:
 With no history yet, verdict falls back to discount (≥50% = `good`) and
 threshold/expected are `null` until points accumulate.
 
+## Expected prices & tracking (login)
+
+Some items are not worth it even at a deep "% off", so a signed-in user
+can persist their own **expected price** per item (✏️). Minimum is ₹1:
+entering **0** means "not worth it" and is stored as `expectedPrice: 1`
+with `notWorth: true` (shown as 🚫). Clearing the value removes it.
+Each row shows the expected price and the difference vs current price
+(₹ and %, green when current ≤ expected). A user's own value always
+wins; otherwise the admin default is shown, labelled. ☆/⭐ toggles
+tracking; tracked items get a **⭐ Tracked** section on top and a
+"Tracked only" filter. Pref changes are logged (UI + `/api/logs`).
+
 ## JSON API (for the AI assistant)
 
 All responses are structured JSON so an assistant can filter per-user
@@ -72,9 +93,15 @@ scraping the UI. Base path is `/deals-scanner` on the gateway, empty standalone.
 
 | Endpoint | Description |
 |---|---|
+| `GET /api/config` | `{googleClientId}` for sign-in |
+| `GET /api/me` | Signed-in user `{id,name,email,role}` or `null` |
+| `POST /api/auth/google` | `{credential}` Google ID token → session cookie (`deals_session`, path-scoped) |
+| `POST /api/auth/logout` | Clear session |
+| `GET /api/prefs` | Login required: `{user, prefs, adminDefaults}` |
+| `PUT /api/prefs` | Login required: `{fsn, expectedPrice?, tracked?}` (0 = not worth → ₹1; `null` clears) or bulk `{prefs:{fsn:{...}}}` |
 | `GET /api/portals` | Portals + enabled flags, product count, last scan |
-| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&limit=&sort=off\|verdict` | Deals with verdict/threshold/expected/history stats + category list |
-| `GET /api/products/:fsn` | One product (analysed) + full price history |
+| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&limit=&sort=off\|verdict&tracked=1` | Deals with verdict/threshold/history stats + category list; each deal also carries `userExpectedPrice`, `expectedSource` (`own`/`admin`/`null`), `notWorth`, `tracked`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (admin defaults included even when signed out) |
+| `GET /api/products/:fsn` | One product (analysed, with prefs fields) + full price history |
 | `GET /api/logs?limit=` | Recent logs, newest first |
 | `POST /api/scan` | Trigger a FirstClub scan now |
 | `POST /api/ingest` | `{rows:[{fsn,brand,name,qty,cat,mrp,price,off?,stock?}], portal?, source?, at?}` — appends history; optional `x-ingest-token` if `INGEST_TOKEN` set |
@@ -86,17 +113,20 @@ see what scans/ingests did.
 
 ## UI
 
-Portal selector (disabled portals greyed out), search, category filter,
-discount bands (30/50/60/70%+), verdict filter, **🔥 Steal deals** section,
-product rows with price/MRP/% off, verdict badge, "buy ≤ threshold",
-usual/lowest prices, and the logs panel. Minimal theme matching the other
-POCs; footer shows version.
+Sign-in/out + role badge in the header, portal selector (disabled portals
+greyed out), search, category filter, discount bands (30/50/60/70%+),
+verdict filter, ⭐ Tracked-only filter, **⭐ Tracked** section on top
+(signed-in), **🔥 Steal deals** section, product rows with price/MRP/% off,
+verdict badge, "buy ≤ threshold", usual/lowest prices, expected price +
+difference, ☆/⭐ track and ✏️ expected-price buttons, and the logs panel.
+Minimal theme matching the other POCs; footer shows version.
 
 ## Env
 
 | Var | Purpose |
 |---|---|
 | `DATABASE_URL` | Neon Postgres (gateway service env; unset = local JSON) |
+| `GOOGLE_CLIENT_ID` | Gateway OAuth Web client ID (shared env; unset = sign-in disabled) |
 | `DEALS_STATE_TABLE` | Override state table (default `app_state_deals`) |
 | `INGEST_TOKEN` | Optional shared secret for `POST /api/ingest` |
 | `PORT` | Listen port (standalone) |
@@ -111,6 +141,6 @@ state table). Bump gateway + this footer on deploy and verify live.
 - Scheduled Muse ingest (e.g. daily) so history builds without manual runs
 - Flipkart/Amazon/BigBasket/Zepto fetchers when a free, credential-free
   source exists
-- Per-user watchlists/alerts ("tell me when X drops below threshold")
+- Alerts ("tell me when a tracked item drops to/below my expected price")
 - Price-history sparkline per product in the UI
 - Prune history/state size if the catalog grows (whole-state JSONB)

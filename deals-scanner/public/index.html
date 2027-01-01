@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deals Scanner</title>
 <link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 <div class="draftbanner">Sample / testing project — data may reset. Prices change; verify in the app before buying.</div>
@@ -13,9 +14,14 @@
     <div>
       <h1>🏷️ Deals Scanner</h1>
       <p class="sub">Genuine deals judged against stored price history, not inflated MRPs.
-        No login needed.</p>
+        Browsing is public — sign in to track items and set your expected prices.</p>
     </div>
-    <button id="scanBtn" class="ghost smallbtn" type="button">Scan now</button>
+    <div class="headright">
+      <span id="whoami"></span>
+      <span id="googleBtn"></span>
+      <button id="logout" class="ghost smallbtn" type="button" hidden>Sign out</button>
+      <button id="scanBtn" class="ghost smallbtn" type="button">Scan now</button>
+    </div>
   </header>
 
   <section class="portals" id="portals" aria-label="Portals"></section>
@@ -31,6 +37,7 @@
       <option value="60">60%+ off</option>
       <option value="70">70%+ off</option>
     </select>
+    <label class="trackfilter"><input id="trackedOnly" type="checkbox"> ⭐ Tracked only</label>
     <select id="verdict">
       <option value="">All verdicts</option>
       <option value="steal">🔥 Steal</option>
@@ -40,6 +47,7 @@
     </select>
   </section>
 
+  <section id="tracked"></section>
   <section id="steals"></section>
   <section id="deals"><p class="empty">Loading deals…</p></section>
 
@@ -48,7 +56,7 @@
     <pre id="logBox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v0.1</footer>
+<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v0.2</footer>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>
