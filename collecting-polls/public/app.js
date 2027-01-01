@@ -30,7 +30,7 @@ $('#create').onsubmit = async (e) => {
 async function vote(id, option, emailEl) {
   const r = await fetch(`/api/polls/${id}/vote`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ option, voterId, voterEmail: emailEl?.value?.trim() || null }),
+    body: JSON.stringify({ option, voterId, identityChoice: emailEl?.identityChoice, voterEmail: emailEl?.voterEmail || null }),
   });
   const data = await r.json();
   if (!r.ok) { alert(data.error); return; }
@@ -54,7 +54,7 @@ async function load() {
   let polls = await (await fetch('/api/polls?' + q)).json();
   const sharedId = new URLSearchParams(location.search).get('poll');
   if (sharedId) polls = polls.filter(p => p.id === sharedId);
-  else if (window.me) polls = polls.filter(p => p.isOwner);
+  else if (window.me) polls = polls.filter(p => p.isOwner || p.participated);
   const searchQ = $('#filterGroup').value.trim().toLowerCase();
   if (searchQ && !sharedId) polls = polls.filter(p => p.title.toLowerCase().includes(searchQ));
   polls.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
@@ -66,7 +66,7 @@ async function load() {
     div.innerHTML = `
       <h3></h3>
       <div class="meta"><span class="badge ${p.open ? '' : 'closed'}">${p.open ? timeLeft(p.endsAt) : 'Closed'}</span>
-      <span class="versiontag">v${p.version}</span> · by ${p.ownerName || 'unknown'}${p.totalVotes === null ? '' : ' · ' + p.totalVotes + ' votes'} · ends ${new Date(p.endsAt).toLocaleString()}</div>
+      <span class="versiontag">v${p.version}</span>${p.participated && !p.isOwner ? ' <span class="badge">✓ You voted</span>' : ''} · by ${p.ownerName || 'unknown'}${p.totalVotes === null ? '' : ' · ' + p.totalVotes + ' votes'} · ends ${new Date(p.endsAt).toLocaleString()}</div>
       <p class="desc"></p>
       <div class="sharerow"><input readonly value="${location.origin}/?poll=${p.id}">
       <button type="button" class="ghost copyLink">Copy share link</button></div>
@@ -92,9 +92,8 @@ async function load() {
       identity.innerHTML = '<p class="ownnote">👑 Your poll — share the link.</p>';
     } else if (p.voterMode === 'google' && !window.me) {
       identity.innerHTML = '<p class="ownnote">🔐 Sign in to vote. <button type="button" class="ghost" onclick="location.href=\'/\'">Sign in</button></p>';
-    } else if (!window.me) {
-      identity.innerHTML = '<label class="emaillabel">Email (optional) <input type="email" placeholder="you@example.com"></label>';
-      emailEl = identity.querySelector('input');
+    } else {
+      emailEl = identityPicker(identity, p.voterMode);
     }
     const opts = div.querySelector('.opts');
     p.options.forEach((o, i) => {
@@ -107,7 +106,12 @@ async function load() {
       if (!p.open || p.isOwner || voted[p.id] !== undefined) btn.disabled = true;
       btn.querySelector('span span').textContent = o + (voted[p.id] === i ? ' ✓' : '');
       if (p.voterMode === 'google' && !window.me) btn.disabled = true;
-      btn.onclick = () => vote(p.id, i, emailEl);
+      btn.onclick = () => {
+        const idc = typeof emailEl === 'function' ? emailEl() : { identityChoice: 'account' };
+        if (!idc) return toast('Please choose how to submit: anonymous, email, or your account');
+        if (idc.identityChoice === 'email' && !idc.voterEmail) return toast('Enter your email, or choose anonymous');
+        vote(p.id, i, idc);
+      };
       opts.appendChild(btn);
     });
     $('#polls').appendChild(div);
@@ -270,7 +274,7 @@ async function loadForms() {
   let forms = await (await fetch('/api/forms')).json();
   const sharedId = new URLSearchParams(location.search).get('form');
   if (sharedId) forms = forms.filter(f => f.id === sharedId);
-  else if (window.me) forms = forms.filter(f => f.isOwner);
+  else if (window.me) forms = forms.filter(f => f.isOwner || f.participated);
   forms.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
   $('#forms').innerHTML = forms.length ? '' : (sharedId ? '<p class="ownnote">This form link is no longer available.</p>' : '<p>No forms yet. Create your first one above.</p>');
   for (const f of forms) {
@@ -280,7 +284,7 @@ async function loadForms() {
     div.innerHTML = `
       <h3>${esc(f.title)}</h3>
       <div class="meta"><span class="badge ${f.open ? '' : 'closed'}">${f.open ? timeLeft(f.endsAt) : 'Closed'}</span>
-      <span class="versiontag">v${f.version}</span> · by ${esc(f.ownerName || 'unknown')} · ${f.totalResponses} responses</div>
+      <span class="versiontag">v${f.version}</span>${f.participated && !f.isOwner ? ' <span class="badge">✓ You submitted</span>' : ''} · by ${esc(f.ownerName || 'unknown')} · ${f.totalResponses} responses</div>
       <p class="desc">${esc(f.description)}</p>
       <div class="sharerow"><input readonly value="${location.origin}/?form=${f.id}">
       <button type="button" class="ghost copyLink">Copy share link</button></div>
@@ -314,10 +318,7 @@ async function loadForms() {
     else if (f.isOwner) identity.innerHTML = '<p class="ownnote">👑 Your form — share the link.</p>';
     else if (f.voterMode === 'google' && !window.me)
       identity.innerHTML = '<p class="ownnote">🔐 Sign in to fill this form. <a href="/">Sign in</a></p>';
-    else if (!window.me) {
-      identity.innerHTML = '<label class="emaillabel">Email (optional) <input type="email" placeholder="you@example.com"></label>';
-      emailEl = identity.querySelector('input');
-    }
+    else emailEl = identityPicker(identity, f.voterMode);
     const formEl = div.querySelector('.fillform');
     f.questions.forEach((q, qi) => {
       const block = document.createElement('div');
@@ -428,9 +429,12 @@ async function loadForms() {
         ? [...formEl.querySelectorAll(`input[name=q${qi}]:checked`)].map(el => Number(el.value))
         : (() => { const el = formEl.querySelectorAll('.answer')[[...f.questions].slice(0, qi).filter(x => x.type !== 'radio' && x.type !== 'checkbox').length];
           return el?.classList.contains('rich') ? el.innerHTML : (el?.value || ''); })());
+      const idc = typeof emailEl === 'function' ? emailEl() : { identityChoice: 'account' };
+      if (!idc) return toast('Please choose how to submit: anonymous, email, or your account');
+      if (idc.identityChoice === 'email' && !idc.voterEmail) return toast('Enter your email, or choose anonymous');
       const r = await fetch(`/api/forms/${f.id}/respond`, { method: 'POST',
         headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ answers, voterId, voterEmail: emailEl?.value?.trim() || null }) });
+        body: JSON.stringify({ answers, voterId, identityChoice: idc.identityChoice, voterEmail: idc.voterEmail || null }) });
       const data = await r.json();
       if (!r.ok) return toast('⚠️ ' + data.error);
       filledForms[f.id] = true; localStorage.filledForms = JSON.stringify(filledForms);
@@ -588,4 +592,28 @@ async function editForm(f) {
   $('#createFormCard').hidden = false;
   $('#createFormCard').scrollIntoView({ behavior: 'smooth' });
   toast('Editing — pick a new end date, then Post form');
+}
+
+// Explicit identity choice for every submission — nothing pre-selected.
+function identityPicker(el, mode) {
+  const account = window.me
+    ? `<label class="radioopt"><input type="radio" name="identity" value="account">
+       <span>Use my account (${window.me.email})</span></label>` : '';
+  el.innerHTML = `<fieldset class="radioset identityset"><legend>Submit as</legend>
+    ${mode === 'google' ? account + (window.me ? '' : '<span>Sign in required</span>')
+      : `<label class="radioopt"><input type="radio" name="identity" value="anonymous"><span>Anonymous</span></label>
+         <label class="radioopt"><input type="radio" name="identity" value="email"><span>With my email</span></label>
+         ${account}
+         <input type="email" class="identityEmail" placeholder="you@example.com" hidden>`}
+  </fieldset>`;
+  const emailInput = el.querySelector('.identityEmail');
+  el.querySelectorAll('input[name=identity]').forEach(r => r.onchange = () => {
+    if (emailInput) emailInput.hidden = r.value !== 'email' || !r.checked;
+  });
+  return () => {
+    const choice = el.querySelector('input[name=identity]:checked')?.value;
+    if (!choice) return null;
+    return { identityChoice: choice,
+      voterEmail: choice === 'email' ? (emailInput?.value.trim() || null) : null };
+  };
 }

@@ -160,6 +160,7 @@ function publicPoll(p, req) {
     totalVotes: canSeeStats ? p.votes.length : null, counts, ownerName: p.ownerName || null,
     voterMode: p.voterMode || 'open', isOwner: !!(u && (p.ownerId === u.id || (p.ownerEmail && u.email && p.ownerEmail.toLowerCase() === u.email.toLowerCase()))),
     showStats: p.showStats !== false, version: p.version || 1,
+    participated: !!(u && p.votes.some(v => (v.voterEmail && u.email && v.voterEmail.toLowerCase() === u.email.toLowerCase()))),
   };
 }
 
@@ -335,8 +336,11 @@ const server = http.createServer(async (req, res) => {
       if (poll.voterMode === 'google') {
         if (!user) return send(res, 401, { error: 'This poll requires Google sign-in to vote.' });
         voterName = user.name; voterEmail = user.email; verified = true;
-      } else if (user) {
+      } else if (b.identityChoice === 'account') {
+        if (!user) return send(res, 401, { error: 'Sign in first, or choose anonymous/email.' });
         voterName = user.name; voterEmail = user.email; verified = true;
+      } else if (b.identityChoice === 'anonymous') {
+        // explicitly anonymous — no identity recorded
       } else if (b.voterEmail) {
         voterEmail = String(b.voterEmail).trim().toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(voterEmail))
@@ -391,6 +395,7 @@ const server = http.createServer(async (req, res) => {
         createdAt: f.createdAt, endsAt: f.endsAt, open: isOpen(f),
         totalResponses: f.responses.length, ownerName: f.ownerName || null,
         voterMode: f.voterMode || 'open', isOwner, questionsPerPage: f.questionsPerPage || 0, version: f.version || 1,
+    participated: !!(u && f.responses.some(r => (r.voterEmail && u.email && r.voterEmail.toLowerCase() === u.email.toLowerCase()))),
         // Radio tallies are public; free-text answers only for the owner.
         tallies: f.questions.map((q, qi) => q.type === 'radio'
           ? q.options.map((_, oi) => f.responses.filter(r => r.answers[qi] === oi).length)
@@ -492,7 +497,11 @@ const server = http.createServer(async (req, res) => {
       if (form.voterMode === 'google') {
         if (!user) return send(res, 401, { error: 'This form requires Google sign-in.' });
         voterName = user.name; voterEmail = user.email; verified = true;
-      } else if (user) { voterName = user.name; voterEmail = user.email; verified = true; }
+      } else if (b.identityChoice === 'account') {
+        if (!user) return send(res, 401, { error: 'Sign in first, or choose anonymous/email.' });
+        voterName = user.name; voterEmail = user.email; verified = true;
+      } else if (b.identityChoice === 'anonymous') {
+      }
       else if (b.voterEmail) {
         voterEmail = String(b.voterEmail).trim().toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(voterEmail))
