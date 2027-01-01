@@ -194,7 +194,12 @@ function showApp(name, animate = true) {
 }
 document.querySelector('#logout').onclick = async () => {
   await fetch('/api/auth/logout', { method: 'POST' });
-  location.reload();
+  try {
+    localStorage.clear(); sessionStorage.clear();
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+    if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+  } catch {}
+  location.href = '/?fresh=' + Date.now();
 };
 initAuth();
 

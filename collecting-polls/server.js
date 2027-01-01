@@ -167,7 +167,7 @@ function publicPoll(p, req) {
 const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-cache',
+  'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store, no-cache, must-revalidate',
   'Content-Security-Policy': "default-src 'self'; script-src 'self' https://accounts.google.com; " +
     "style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' https: data:; " +
     "connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com",
