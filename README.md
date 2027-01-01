@@ -23,4 +23,16 @@ independently for testing and gathering feedback.
 
 ## Deployment
 
-See [docs/deployment.md](docs/deployment.md).
+See [docs/deployment.md](docs/deployment.md). Live POC:
+[collecting-polls.onrender.com](https://collecting-polls.onrender.com)
+(Render free tier, auto-deploys on push).
+
+## Docs and planning
+
+- [docs/setup-report-2027-01-01.md](docs/setup-report-2027-01-01.md) —
+  detailed step-by-step record of the whole setup (accounts, GitHub,
+  Google Cloud, Render, email configuration)
+- [planning/TODO.md](planning/TODO.md) — current TODOs
+- [planning/ideas.md](planning/ideas.md) — future POC ideas
+- [AGENTS.md](AGENTS.md) — guidance for AI coding agents
+  (Muse / Claude Code / Codex) working in this repo
