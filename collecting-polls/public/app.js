@@ -77,7 +77,9 @@ async function load() {
     };
     const identity = div.querySelector('.identity');
     let emailEl = null;
-    if (p.isOwner) {
+    if (!p.open) {
+      identity.innerHTML = `<p class="closednote">🔒 This poll has closed — it ended on ${new Date(p.endsAt).toLocaleString()}. No more votes can be submitted.</p>`;
+    } else if (p.isOwner) {
       identity.innerHTML = '<p class="ownnote">👑 Your poll — share the link above. Creators cannot vote on their own poll.</p>';
     } else if (p.voterMode === 'google' && !window.me) {
       identity.innerHTML = '<p class="ownnote">🔐 Google sign-in is required to vote on this poll. <button type="button" class="ghost" onclick="location.href=\'/\'">Sign in</button></p>';
@@ -268,7 +270,8 @@ async function loadForms() {
     };
     const identity = div.querySelector('.identity');
     let emailEl = null;
-    if (f.isOwner) identity.innerHTML = '<p class="ownnote">👑 Your form — share the link above. Creators cannot fill their own form.</p>';
+    if (!f.open) identity.innerHTML = `<p class="closednote">🔒 This form has closed — it ended on ${new Date(f.endsAt).toLocaleString()}. No more responses can be submitted.</p>`;
+    else if (f.isOwner) identity.innerHTML = '<p class="ownnote">👑 Your form — share the link above. Creators cannot fill their own form.</p>';
     else if (f.voterMode === 'google' && !window.me)
       identity.innerHTML = '<p class="ownnote">🔐 Google sign-in is required to fill this form. <a href="/">Sign in</a></p>';
     else if (!window.me) {
