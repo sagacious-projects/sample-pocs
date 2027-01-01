@@ -21,7 +21,40 @@ function save(db) {
 }
 let db = load();
 db.users ||= []; db.sessions ||= {};
-// --- Auth helpers (Google Sign-In, name only) ---
+// --- Mailer: email each response to the poll creator via Gmail API ---
+// Env: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
+// (OAuth for sagacious.projects@gmail.com with gmail.send scope).
+// Without them, messages are queued to data/outbox.json instead of sent.
+async function sendMail(to, subject, text) {
+  const { GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN } = process.env;
+  if (!to) return { queued: true, reason: 'no recipient' };
+  if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REFRESH_TOKEN) {
+    const outboxFile = path.join(__dirname, 'data', 'outbox.json');
+    let outbox = []; try { outbox = JSON.parse(fs.readFileSync(outboxFile, 'utf8')); } catch {}
+    outbox.push({ to, subject, text, at: new Date().toISOString() });
+    fs.mkdirSync(path.dirname(outboxFile), { recursive: true });
+    fs.writeFileSync(outboxFile, JSON.stringify(outbox, null, 2));
+    console.log('Mail queued (Gmail not configured):', subject, '->', to);
+    return { queued: true };
+  }
+  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: GMAIL_CLIENT_ID, client_secret: GMAIL_CLIENT_SECRET,
+      refresh_token: GMAIL_REFRESH_TOKEN, grant_type: 'refresh_token' }),
+  });
+  const { access_token } = await tokenRes.json();
+  const raw = Buffer.from(
+    `From: Sagacious Projects <sagacious.projects@gmail.com>\r\nTo: ${to}\r\nSubject: ${subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}`
+  ).toString('base64url');
+  const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST', headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ raw }),
+  });
+  if (!r.ok) console.error('Gmail send failed', r.status, await r.text());
+  return { sent: r.ok };
+}
+
+// --- Auth helpers (Google Sign-In, name + email) ---
 function sessionUser(req) {
   const cookie = req.headers.cookie || '';
   const m = cookie.match(/session=([a-f0-9]+)/);
@@ -35,8 +68,9 @@ async function verifyGoogleToken(credential) {
   const info = await r.json();
   if (GOOGLE_CLIENT_ID && info.aud !== GOOGLE_CLIENT_ID) return null;
   if (!info.sub || !info.name) return null;
-  // We only keep the name (and Google's subject id to recognise returning users).
-  return { sub: info.sub, name: info.name };
+  // Keep name + email (email is where poll responses are sent to the creator),
+  // plus Google's subject id to recognise returning users.
+  return { sub: info.sub, name: info.name, email: info.email || null };
 }
 
 const isOpen = (p) => Date.now() < new Date(p.endsAt).getTime();
@@ -79,8 +113,8 @@ const server = http.createServer(async (req, res) => {
     const profile = b.credential ? await verifyGoogleToken(b.credential) : null;
     if (!profile) return send(res, 401, { error: 'Google sign-in could not be verified' });
     let user = db.users.find(u => u.sub === profile.sub);
-    if (!user) { user = { id: crypto.randomUUID(), sub: profile.sub, name: profile.name, createdAt: new Date().toISOString() }; db.users.push(user); }
-    else user.name = profile.name;
+    if (!user) { user = { id: crypto.randomUUID(), sub: profile.sub, name: profile.name, email: profile.email, createdAt: new Date().toISOString() }; db.users.push(user); }
+    else { user.name = profile.name; user.email = profile.email; }
     const token = crypto.randomBytes(24).toString('hex');
     db.sessions[token] = user.id; save(db);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${30*86400}` });
@@ -136,7 +170,7 @@ const server = http.createServer(async (req, res) => {
         tags: (b.tags || []).map(s => String(s).trim()).filter(Boolean),
         createdAt: new Date().toISOString(),
         endsAt: endsAt.toISOString(),
-        votes: [], ownerId: user.id, ownerName: user.name,
+        votes: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
       };
       db.polls.push(poll); save(db);
       return send(res, 201, publicPoll(poll));
@@ -161,7 +195,16 @@ const server = http.createServer(async (req, res) => {
         at: new Date().toISOString(),
       });
       save(db);
-      return send(res, 200, publicPoll(poll));
+      const pub = publicPoll(poll);
+      // Email the response to the poll creator immediately — no database needed.
+      sendMail(poll.ownerEmail,
+        `New response: ${poll.title}`,
+        `Someone just responded to your poll "${poll.title}" (target group: ${poll.targetGroup}).\n\n` +
+        `Their answer: ${poll.options[option]}\n\nCurrent results (${pub.totalVotes} votes):\n` +
+        poll.options.map((o, i) => `- ${o}: ${pub.counts[i]} (${pub.totalVotes ? Math.round(pub.counts[i]/pub.totalVotes*100) : 0}%)`).join('\n') +
+        `\n\nPoll ends: ${new Date(poll.endsAt).toLocaleString()}\n\n— Collecting Polls (sample POC, testing/draft)`)
+        .catch(e => console.error('sendMail error', e));
+      return send(res, 200, pub);
     }
 
     if (req.method === 'GET' && parts[3] === 'export.csv') {

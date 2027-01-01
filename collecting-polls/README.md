@@ -13,8 +13,11 @@ Create polls, target them at a group, collect votes, export results.
 
 ## Login (Google)
 Users sign in with their Google account (like "Continue with Google" on
-GitHub). Only their **name** is read and stored (plus Google's subject id
+GitHub). Their **name and email** are read and stored (plus Google's subject id
 to recognise returning users); first sign-in creates the account.
+Each vote is **emailed immediately to the poll creator** via Gmail API
+(sender: sagacious.projects@gmail.com), so responses are delivered
+without any database. Without Gmail env vars, mail queues to data/outbox.json.
 Only signed-in users can create polls; anyone with the link can vote.
 Signed-out visitors see a welcome/landing page with the sign-in card.
 
