@@ -161,6 +161,7 @@ function publicPoll(p, req) {
     voterMode: p.voterMode || 'open', isOwner: !!(u && (p.ownerId === u.id || (p.ownerEmail && u.email && p.ownerEmail.toLowerCase() === u.email.toLowerCase()))),
     showStats: p.showStats !== false, version: p.version || 1,
     participated: !!(u && p.votes.some(v => (v.voterEmail && u.email && v.voterEmail.toLowerCase() === u.email.toLowerCase()))),
+    myVote: u ? (p.votes.find(v => v.voterEmail && u.email && v.voterEmail.toLowerCase() === u.email.toLowerCase())?.option ?? null) : null,
   };
 }
 
@@ -346,11 +347,28 @@ const server = http.createServer(async (req, res) => {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(voterEmail))
           return send(res, 400, { error: 'Please enter a valid email, or vote anonymously.' });
       }
-      if (poll.votes.some(v => v.voterId === voterId ||
-          (voterEmail && v.voterEmail === voterEmail)))
-        return send(res, 409, { error: 'You already voted on this poll' });
+      const existingVote = poll.votes.find(v => (voterEmail && v.voterEmail === voterEmail) ||
+        (b.edit && v.voterId === voterId));
+      if (existingVote && !b.edit)
+        return send(res, 409, { error: 'You already voted — use Edit response to change it' });
+      if (existingVote && b.edit) {
+        existingVote.history = existingVote.history || [];
+        existingVote.history.push({ option: existingVote.option,
+          responseVersion: existingVote.responseVersion || 1,
+          formVersion: existingVote.version || 1, at: existingVote.at });
+        existingVote.option = option;
+        existingVote.responseVersion = (existingVote.responseVersion || 1) + 1;
+        existingVote.version = poll.version || 1;
+        existingVote.at = new Date().toISOString();
+        save(db);
+        sendMail(poll.ownerEmail, `Vote updated (response v${existingVote.responseVersion}): ${poll.title}`,
+          `${voterName || voterEmail || 'A voter'} changed their vote on "${poll.title}" ` +
+          `(poll version ${poll.version || 1}, response version ${existingVote.responseVersion}).\n` +
+          `New answer: ${poll.options[option]}\n\n— Collecting Polls`).catch(() => {});
+        return send(res, 200, publicPoll(poll, req));
+      }
       poll.votes.push({
-        option, voterId, voterName, voterEmail, verified, version: poll.version || 1,
+        option, voterId, voterName, voterEmail, verified, version: poll.version || 1, responseVersion: 1, history: [],
         segment: { ageGroup: b.ageGroup || null, location: b.location || null },
         at: new Date().toISOString(),
       });
@@ -396,6 +414,7 @@ const server = http.createServer(async (req, res) => {
         totalResponses: f.responses.length, ownerName: f.ownerName || null,
         voterMode: f.voterMode || 'open', isOwner, questionsPerPage: f.questionsPerPage || 0, version: f.version || 1,
     participated: !!(u && f.responses.some(r => (r.voterEmail && u.email && r.voterEmail.toLowerCase() === u.email.toLowerCase()))),
+    myAnswers: u ? (f.responses.find(r => r.voterEmail && u.email && r.voterEmail.toLowerCase() === u.email.toLowerCase())?.answers ?? null) : null,
         // Radio tallies are public; free-text answers only for the owner.
         tallies: f.questions.map((q, qi) => q.type === 'radio'
           ? q.options.map((_, oi) => f.responses.filter(r => r.answers[qi] === oi).length)
@@ -509,8 +528,10 @@ const server = http.createServer(async (req, res) => {
       }
       const voterId = String(b.voterId || '').slice(0, 64);
       if (!voterId) return send(res, 400, { error: 'voterId required' });
-      if (form.responses.some(r => r.voterId === voterId || (voterEmail && r.voterEmail === voterEmail)))
-        return send(res, 409, { error: 'You already submitted this form' });
+      const existingResp = form.responses.find(r => (voterEmail && r.voterEmail === voterEmail) ||
+        (b.edit && r.voterId === voterId));
+      if (existingResp && !b.edit)
+        return send(res, 409, { error: 'You already submitted — use Edit response to change it' });
       const answers = form.questions.map((q, i) => {
         const a = (b.answers || [])[i];
         if (q.type === 'radio') {
@@ -525,7 +546,24 @@ const server = http.createServer(async (req, res) => {
       });
       if (answers.some((a, i) => form.questions[i].type === 'radio' && a === null))
         return send(res, 400, { error: 'Please answer every multiple-choice question' });
-      form.responses.push({ answers, voterId, voterName, voterEmail, verified, version: form.version || 1, at: new Date().toISOString() });
+      if (existingResp && b.edit) {
+        existingResp.history = existingResp.history || [];
+        existingResp.history.push({ answers: existingResp.answers,
+          responseVersion: existingResp.responseVersion || 1,
+          formVersion: existingResp.version || 1, at: existingResp.at });
+        existingResp.answers = answers;
+        existingResp.responseVersion = (existingResp.responseVersion || 1) + 1;
+        existingResp.version = form.version || 1;
+        existingResp.at = new Date().toISOString();
+        save(db);
+        const lines = form.questions.map((q, i) =>
+          `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : q.type === 'checkbox' ? answers[i].map(n => q.options[n]).join(', ') : q.type === 'long' ? stripHtml(answers[i]) : (answers[i] || '(blank)')}`).join('\n\n');
+        sendMail(form.ownerEmail, `Response updated (response v${existingResp.responseVersion}): ${form.title}`,
+          `${voterName || voterEmail || 'A respondent'} updated their response to "${form.title}" ` +
+          `(form version ${form.version || 1}, response version ${existingResp.responseVersion}).\n\n${lines}\n\n— Collecting Polls`).catch(() => {});
+        return send(res, 200, publicForm(form, req));
+      }
+      form.responses.push({ answers, voterId, voterName, voterEmail, verified, version: form.version || 1, responseVersion: 1, history: [], at: new Date().toISOString() });
       save(db);
       const lines = form.questions.map((q, i) =>
         `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : q.type === 'checkbox' ? answers[i].map(n => q.options[n]).join(', ') : q.type === 'long' ? (stripHtml(answers[i]) || '(blank)') : (answers[i] || '(blank)')}`).join('\n');

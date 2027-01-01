@@ -27,10 +27,10 @@ $('#create').onsubmit = async (e) => {
   if (!r.ok) { $('#createErr').textContent = data.error; return; }
   e.target.reset(); $('#createPollCard').hidden = true; toast(editingPollId ? '✅ Poll updated' : '🎉 Poll posted!'); editingPollId = null; load(); };
 
-async function vote(id, option, emailEl, title) {
+async function vote(id, option, emailEl, title, edit) {
   const r = await fetch(`/api/polls/${id}/vote`, {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ option, voterId, identityChoice: emailEl?.identityChoice, voterEmail: emailEl?.voterEmail || null }),
+    body: JSON.stringify({ option, voterId, edit: !!edit, identityChoice: emailEl?.identityChoice, voterEmail: emailEl?.voterEmail || null }),
   });
   const data = await r.json();
   if (!r.ok) { alert(data.error); return; }
@@ -97,6 +97,17 @@ async function load() {
       identity.innerHTML = '<p class="ownnote">👑 Your poll — share the link.</p>';
     } else if (p.voterMode === 'google' && !window.me) {
       identity.innerHTML = '<p class="ownnote">🔐 Sign in to vote. <button type="button" class="ghost" onclick="location.href=\'/\'">Sign in</button></p>';
+    } else if (p.participated || voted[p.id] !== undefined) {
+      identity.innerHTML = `<p class="ownnote">✅ You already submitted${p.myVote !== null && p.myVote !== undefined ? ': <b>' + p.options[p.myVote] + '</b>' : ''}.
+        <button type="button" class="ghost editRespBtn">✏️ Edit response</button></p>
+        <div class="editResp" hidden></div>`;
+      identity.querySelector('.editRespBtn').onclick = () => {
+        const box = identity.querySelector('.editResp'); box.hidden = false;
+        emailEl = identityPicker(box, p.voterMode);
+        div.querySelectorAll('.optbtn').forEach(b => b.disabled = false);
+        toast('Choose identity, then tap your new answer');
+        div.dataset.editing = '1';
+      };
     } else {
       emailEl = identityPicker(identity, p.voterMode);
     }
@@ -115,7 +126,7 @@ async function load() {
         const idc = typeof emailEl === 'function' ? emailEl() : { identityChoice: 'account' };
         if (!idc) return toast('Please choose how to submit: anonymous, email, or your account');
         if (idc.identityChoice === 'email' && !idc.voterEmail) return toast('Enter your email, or choose anonymous');
-        vote(p.id, i, idc, p.title);
+        vote(p.id, i, idc, p.title, div.dataset.editing === '1');
       };
       opts.appendChild(btn);
     });
@@ -335,6 +346,28 @@ async function loadForms() {
     else if (f.isOwner) identity.innerHTML = '<p class="ownnote">👑 Your form — share the link.</p>';
     else if (f.voterMode === 'google' && !window.me)
       identity.innerHTML = '<p class="ownnote">🔐 Sign in to fill this form. <a href="/">Sign in</a></p>';
+    else if (f.participated || done) {
+      identity.innerHTML = `<p class="ownnote">✅ You already submitted this form.
+        <button type="button" class="ghost editRespBtn">✏️ Edit response</button></p>
+        <div class="editResp" hidden></div>`;
+      identity.querySelector('.editRespBtn').onclick = () => {
+        const box = identity.querySelector('.editResp'); box.hidden = false;
+        emailEl = identityPicker(box, f.voterMode);
+        div.dataset.editing = '1';
+        // prefill previous answers
+        if (f.myAnswers) f.questions.forEach((q, qi) => {
+          const ans = f.myAnswers[qi];
+          if (q.type === 'radio') { const el = formEl.querySelector(`input[name=q${qi}][value="${ans}"]`); if (el) el.checked = true; }
+          else if (q.type === 'checkbox') (ans || []).forEach(n => { const el = formEl.querySelector(`input[name=q${qi}][value="${n}"]`); if (el) el.checked = true; });
+        });
+        formEl.querySelectorAll('input,textarea,.rich').forEach(el => { el.disabled = false; el.contentEditable = 'true'; });
+        if (!formEl.querySelector('button[type=submit]')) {
+          const btn = document.createElement('button'); btn.type = 'submit'; btn.textContent = 'Save updated response';
+          formEl.appendChild(btn);
+        }
+        toast('Update your answers, choose identity, then save');
+      };
+    }
     else emailEl = identityPicker(identity, f.voterMode);
     const formEl = div.querySelector('.fillform');
     f.questions.forEach((q, qi) => {
@@ -451,7 +484,7 @@ async function loadForms() {
       if (idc.identityChoice === 'email' && !idc.voterEmail) return toast('Enter your email, or choose anonymous');
       const r = await fetch(`/api/forms/${f.id}/respond`, { method: 'POST',
         headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ answers, voterId, identityChoice: idc.identityChoice, voterEmail: idc.voterEmail || null }) });
+        body: JSON.stringify({ answers, voterId, edit: div.dataset.editing === '1', identityChoice: idc.identityChoice, voterEmail: idc.voterEmail || null }) });
       const data = await r.json();
       if (!r.ok) return toast('⚠️ ' + data.error);
       filledForms[f.id] = true; localStorage.filledForms = JSON.stringify(filledForms);
