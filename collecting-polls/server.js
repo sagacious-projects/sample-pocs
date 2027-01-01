@@ -76,7 +76,12 @@ async function sendMail(to, subject, text) {
     body: new URLSearchParams({ client_id: GMAIL_CLIENT_ID, client_secret: GMAIL_CLIENT_SECRET,
       refresh_token: GMAIL_REFRESH_TOKEN, grant_type: 'refresh_token' }),
   });
-  const { access_token } = await tokenRes.json();
+  const tokenData = await tokenRes.json();
+  if (!tokenData.access_token) {
+    console.error('Gmail token refresh failed', tokenRes.status, JSON.stringify(tokenData));
+    return { sent: false, error: tokenData.error || 'token refresh failed' };
+  }
+  const access_token = tokenData.access_token;
   const raw = Buffer.from(
     `From: Sagacious Projects <sagacious.projects@gmail.com>\r\nTo: ${to}\r\nSubject: ${subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}`
   ).toString('base64url');
@@ -84,8 +89,9 @@ async function sendMail(to, subject, text) {
     method: 'POST', headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ raw }),
   });
-  if (!r.ok) console.error('Gmail send failed', r.status, await r.text());
-  return { sent: r.ok };
+  if (!r.ok) { const txt = await r.text(); console.error('Gmail send failed', r.status, txt); return { sent: false, error: txt }; }
+  console.log('Gmail sent:', subject, '->', to);
+  return { sent: true };
 }
 
 // --- Auth helpers (Google Sign-In, name + email) ---
@@ -227,6 +233,13 @@ const server = http.createServer(async (req, res) => {
     save(db);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'session=; HttpOnly; Secure; Path=/; Max-Age=0' });
     return res.end(JSON.stringify({ ok: true }));
+  }
+  if (url.pathname === '/api/mailtest' && req.method === 'POST') {
+    const u = sessionUser(req);
+    if (!u) return send(res, 401, { error: 'Sign in first' });
+    const result = await sendMail(u.email, 'Collecting Polls test email',
+      'This is a test from Collecting Polls. Response emails are working.\n\n— Collecting Polls');
+    return send(res, 200, result);
   }
   if (parts[0] === 'api' && parts[1] === 'polls') {
     if (req.method === 'GET' && parts.length === 2) {
