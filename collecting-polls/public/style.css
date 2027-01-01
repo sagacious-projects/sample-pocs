@@ -1,6 +1,6 @@
 *{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1a1a2e}
 header{background:#1a1a2e;color:#fff;padding:24px}header h1{margin:0}header p{opacity:.8;margin:4px 0 0}
-header .draft{background:#fef3c7;color:#92400e;opacity:1;border-radius:8px;padding:8px 12px;margin-top:12px;font-size:14px}
+header .draft{background:#c0392b;color:#fff;font-weight:700;opacity:1;border-radius:8px;padding:8px 12px;margin-top:12px;font-size:14px}
 main{max-width:760px;margin:24px auto;padding:0 16px;display:grid;gap:24px}
 .card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
 label{display:block;margin:12px 0;font-size:14px;font-weight:600}
@@ -33,9 +33,13 @@ button.ghost{background:none;color:#4f46e5;padding:4px 0}
 .demo-bar span{position:absolute;inset:0;background:linear-gradient(90deg,#6366f1,#a855f7);opacity:.75;animation:grow 1.4s ease both;transform-origin:left}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .demo-bar em{position:relative;font-style:normal;font-size:14px}
-#landing .draft{background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 12px;font-size:14px}
+#landing .draft{background:#c0392b;color:#fff;font-weight:700;border-radius:8px;padding:8px 12px;font-size:14px}
 .signin-card{background:#fff;color:#1a1a2e;border-radius:16px;padding:28px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
 .signin-card h2{margin-top:0}.signin-card .small{color:#666;font-size:13px}
 #googleBtn{margin:18px 0;min-height:44px}
 .headrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 button.ghost.light{color:#c7d2fe}
+
+.testing-banner{background:#c0392b;color:#fff;font-weight:800;text-align:center;
+  padding:12px 16px;font-size:15px;letter-spacing:.02em;position:sticky;top:0;z-index:1000;
+  box-shadow:0 2px 8px rgba(0,0,0,.25)}
