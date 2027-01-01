@@ -18,7 +18,11 @@ to recognise returning users); first sign-in creates the account.
 Only signed-in users can create polls; anyone with the link can vote.
 Signed-out visitors see a welcome/landing page with the sign-in card.
 
-Setup (one-time, in Google Cloud Console with the project owner's account):
+Already set up 2027-01-01 under sagacious.projects@gmail.com: Google Cloud
+project "Sagacious Projects", consent app "Collecting Polls" (External),
+Web client "Collecting Polls Web" (client ID in .env.example), authorised
+origin http://localhost:3000. Add the deployed origin there when hosting.
+Original setup steps:
 1. APIs & Services -> Credentials -> Create OAuth client ID -> Web application
 2. Authorised JavaScript origins: your deployed origin
    (e.g. `https://your-app.onrender.com`, and `http://localhost:3000` for local)
