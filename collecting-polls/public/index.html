@@ -41,8 +41,10 @@
     <button type="button" id="tabForms" class="tab">Forms</button>
   </nav>
   <div id="pollsView">
-  <section class="card">
-    <h2>Create a poll</h2>
+  <div class="viewhead"><h2>My polls</h2>
+    <button type="button" id="newPollBtn">+ Create new poll</button></div>
+  <section class="card" id="createPollCard" hidden>
+    <h2 id="pollFormTitle">Create a poll</h2>
     <form id="create">
       <label>Question <input name="title" required placeholder="Your question"></label>
       <label>Description <textarea name="description" rows="2" placeholder="Optional"></textarea></label>
@@ -78,8 +80,10 @@
   </section>
   </div>
   <div id="formsView" hidden>
-  <section class="card">
-    <h2>Create a form</h2>
+  <div class="viewhead"><h2>My forms</h2>
+    <button type="button" id="newFormBtn">+ Create new form</button></div>
+  <section class="card" id="createFormCard" hidden>
+    <h2 id="formFormTitle">Create a form</h2>
     <form id="createForm">
       <label>Form title <input name="title" required placeholder="e.g. Community feedback"></label>
       <label>Description <textarea name="description" rows="2" placeholder="Optional"></textarea></label>
@@ -116,6 +120,12 @@
 </main>
 </section>
 <div id="toast" role="status"></div>
+<div id="modal" hidden><div class="modalbox">
+  <h3>Edit this?</h3>
+  <p>Answers already submitted will <b>not</b> change. New answers will use the edited version.</p>
+  <div class="modalbtns"><button type="button" id="modalCancel" class="ghost">Cancel</button>
+  <button type="button" id="modalOk">Yes, edit</button></div>
+</div></div>
 <script src="app.js"></script>
 </body>
 </html>

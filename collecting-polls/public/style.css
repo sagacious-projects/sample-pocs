@@ -140,3 +140,10 @@ button.ghost:hover{transform:none;box-shadow:none;text-decoration:underline}
 .rich table,.richview table{border-collapse:collapse;margin:10px 0}
 .rich th,.rich td,.richview th,.richview td{border:1px solid #e5e5e5;padding:7px 10px;text-align:left}
 .rich img,.richview img{max-width:100%;border-radius:10px}
+
+.viewhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.viewhead h2{margin:0}
+#modal{position:fixed;inset:0;background:rgba(20,20,30,.45);display:flex;align-items:center;justify-content:center;z-index:3000;padding:20px}
+.modalbox{background:#fff;border-radius:18px;padding:26px;max-width:420px;width:100%;animation:rise .35s ease both}
+.modalbox h3{margin-top:0}.modalbtns{display:flex;justify-content:flex-end;gap:14px;align-items:center}
+.versiontag{background:#f0f0f0;color:#666;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700}

@@ -125,7 +125,7 @@ function publicPoll(p, req) {
     createdAt: p.createdAt, endsAt: p.endsAt, open: isOpen(p),
     totalVotes: canSeeStats ? p.votes.length : null, counts, ownerName: p.ownerName || null,
     voterMode: p.voterMode || 'open', isOwner: !!(u && p.ownerId === u.id),
-    showStats: p.showStats !== false,
+    showStats: p.showStats !== false, version: p.version || 1,
   };
 }
 
@@ -217,7 +217,7 @@ const server = http.createServer(async (req, res) => {
         endsAt: endsAt.toISOString(),
         votes: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
         voterMode: b.voterMode === 'google' ? 'google' : 'open',
-        showStats: b.showStats !== false,
+        showStats: b.showStats !== false, version: 1,
       };
       db.polls.push(poll); save(db);
       return send(res, 201, publicPoll(poll, req));
@@ -228,6 +228,25 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && parts.length === 3) return send(res, 200, publicPoll(poll, req));
 
+    if (req.method === 'PUT' && parts.length === 3) {
+      const user = sessionUser(req);
+      if (!user || poll.ownerId !== user.id) return send(res, 403, { error: 'Only the creator can edit this poll' });
+      const b = await readBody(req);
+      const options = (b.options || []).map(s => String(s).trim()).filter(Boolean);
+      if (!b.title?.trim()) return send(res, 400, { error: 'Title is required' });
+      if (options.length < 2) return send(res, 400, { error: 'At least 2 options are required' });
+      poll.history = poll.history || [];
+      poll.history.push({ version: poll.version || 1, title: poll.title, options: poll.options,
+        endsAt: poll.endsAt, at: new Date().toISOString() });
+      poll.title = b.title.trim(); poll.description = (b.description || '').trim();
+      poll.options = options;
+      if (b.endsAt) poll.endsAt = new Date(b.endsAt).toISOString();
+      poll.voterMode = b.voterMode === 'google' ? 'google' : 'open';
+      poll.showStats = b.showStats !== false;
+      poll.version = (poll.version || 1) + 1;
+      save(db);
+      return send(res, 200, publicPoll(poll, req));
+    }
     if (req.method === 'POST' && parts[3] === 'vote') {
       if (!isOpen(poll)) return send(res, 400, { error: 'This poll has closed' });
       const b = await readBody(req);
@@ -255,7 +274,7 @@ const server = http.createServer(async (req, res) => {
           (voterEmail && v.voterEmail === voterEmail)))
         return send(res, 409, { error: 'You already voted on this poll' });
       poll.votes.push({
-        option, voterId, voterName, voterEmail, verified,
+        option, voterId, voterName, voterEmail, verified, version: poll.version || 1,
         segment: { ageGroup: b.ageGroup || null, location: b.location || null },
         at: new Date().toISOString(),
       });
@@ -264,7 +283,7 @@ const server = http.createServer(async (req, res) => {
       // Email the response to the poll creator immediately — no database needed.
       sendMail(poll.ownerEmail,
         `New response: ${poll.title}`,
-        `Someone just responded to your poll "${poll.title}" (target group: ${poll.targetGroup}).\n\n` +
+        `Someone just responded to your poll "${poll.title}" (version ${poll.version || 1}).\n\n` +
         `Voter: ${voterName || 'Anonymous'}${voterEmail ? ' <' + voterEmail + '>' : ''}${verified ? ' (Google verified)' : voterEmail ? ' (email entered manually)' : ''}\n` +
         `Their answer: ${poll.options[option]}\n\nCurrent results (${pub.totalVotes} votes):\n` +
         poll.options.map((o, i) => `- ${o}: ${pub.counts[i]} (${pub.totalVotes ? Math.round(pub.counts[i]/pub.totalVotes*100) : 0}%)`).join('\n') +
@@ -296,7 +315,7 @@ const server = http.createServer(async (req, res) => {
         targetGroup: f.targetGroup, questions: f.questions,
         createdAt: f.createdAt, endsAt: f.endsAt, open: isOpen(f),
         totalResponses: f.responses.length, ownerName: f.ownerName || null,
-        voterMode: f.voterMode || 'open', isOwner, questionsPerPage: f.questionsPerPage || 0,
+        voterMode: f.voterMode || 'open', isOwner, questionsPerPage: f.questionsPerPage || 0, version: f.version || 1,
         // Radio tallies are public; free-text answers only for the owner.
         tallies: f.questions.map((q, qi) => q.type === 'radio'
           ? q.options.map((_, oi) => f.responses.filter(r => r.answers[qi] === oi).length)
@@ -339,7 +358,7 @@ const server = http.createServer(async (req, res) => {
         createdAt: new Date().toISOString(), endsAt: endsAt.toISOString(),
         responses: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
         voterMode: b.voterMode === 'google' ? 'google' : 'open',
-        questionsPerPage: [1,2,3,4,5].includes(Number(b.questionsPerPage)) ? Number(b.questionsPerPage) : 0,
+        questionsPerPage: [1,2,3,4,5].includes(Number(b.questionsPerPage)) ? Number(b.questionsPerPage) : 0, version: 1,
       };
       db.forms.push(form); save(db);
       return send(res, 201, publicForm(form, req));
@@ -347,6 +366,29 @@ const server = http.createServer(async (req, res) => {
     const form = db.forms.find(f => f.id === parts[2]);
     if (!form) return send(res, 404, { error: 'Form not found' });
     if (req.method === 'GET' && parts.length === 3) return send(res, 200, publicForm(form, req));
+    if (req.method === 'PUT' && parts.length === 3) {
+      const user = sessionUser(req);
+      if (!user || form.ownerId !== user.id) return send(res, 403, { error: 'Only the creator can edit this form' });
+      const b = await readBody(req);
+      if (!b.title?.trim()) return send(res, 400, { error: 'Title is required' });
+      const questions = (b.questions || []).map(q => ({
+        text: String(q.text || '').trim().slice(0, 500),
+        type: ['radio','checkbox','short','long'].includes(q.type) ? q.type : 'short',
+        options: (q.options || []).map(o => String(o).trim()).filter(Boolean).slice(0, 10),
+      })).filter(q => q.text);
+      if (!questions.length) return send(res, 400, { error: 'Add at least one question' });
+      form.history = form.history || [];
+      form.history.push({ version: form.version || 1, title: form.title,
+        questions: form.questions, endsAt: form.endsAt, at: new Date().toISOString() });
+      form.title = b.title.trim(); form.description = (b.description || '').trim();
+      form.questions = questions;
+      if (b.endsAt) form.endsAt = new Date(b.endsAt).toISOString();
+      form.voterMode = b.voterMode === 'google' ? 'google' : 'open';
+      form.questionsPerPage = [1,2,3,4,5].includes(Number(b.questionsPerPage)) ? Number(b.questionsPerPage) : 0;
+      form.version = (form.version || 1) + 1;
+      save(db);
+      return send(res, 200, publicForm(form, req));
+    }
     if (req.method === 'POST' && parts[3] === 'respond') {
       if (!isOpen(form)) return send(res, 400, { error: 'This form has closed' });
       const b = await readBody(req);
@@ -381,12 +423,12 @@ const server = http.createServer(async (req, res) => {
       });
       if (answers.some((a, i) => form.questions[i].type === 'radio' && a === null))
         return send(res, 400, { error: 'Please answer every multiple-choice question' });
-      form.responses.push({ answers, voterId, voterName, voterEmail, verified, at: new Date().toISOString() });
+      form.responses.push({ answers, voterId, voterName, voterEmail, verified, version: form.version || 1, at: new Date().toISOString() });
       save(db);
       const lines = form.questions.map((q, i) =>
         `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : q.type === 'checkbox' ? answers[i].map(n => q.options[n]).join(', ') : q.type === 'long' ? (stripHtml(answers[i]) || '(blank)') : (answers[i] || '(blank)')}`).join('\n');
       sendMail(form.ownerEmail, `New form response: ${form.title}`,
-        `Someone just filled your form "${form.title}" (target group: ${form.targetGroup}).\n\n` +
+        `Someone just filled your form "${form.title}" (version ${form.version || 1}).\n\n` +
         `Respondent: ${voterName || 'Anonymous'}${voterEmail ? ' <' + voterEmail + '>' : ''}${verified ? ' (Google verified)' : voterEmail ? ' (email entered manually)' : ''}\n\n${lines}\n\n` +
         `Total responses so far: ${form.responses.length}\nForm ends: ${new Date(form.endsAt).toLocaleString()}\n\n— Collecting Polls`)
         .catch(e => console.error('sendMail error', e));

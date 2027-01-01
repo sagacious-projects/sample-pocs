@@ -22,10 +22,10 @@ $('#create').onsubmit = async (e) => {
   if (!picker.dataset.value) { $('#createErr').textContent = 'Please select an end date.'; return; }
   body.endsAt = picker.dataset.value;
 
-  const r = await fetch('/api/polls', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  const r = await fetch(editingPollId ? `/api/polls/${editingPollId}` : '/api/polls', { method: editingPollId ? 'PUT' : 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
   const data = await r.json();
   if (!r.ok) { $('#createErr').textContent = data.error; return; }
-  e.target.reset(); toast('🎉 Poll posted! Share it with your group.'); load(); };
+  e.target.reset(); $('#createPollCard').hidden = true; toast(editingPollId ? '✅ Poll updated' : '🎉 Poll posted!'); editingPollId = null; load(); };
 
 async function vote(id, option, emailEl) {
   const r = await fetch(`/api/polls/${id}/vote`, {
@@ -54,6 +54,7 @@ async function load() {
   let polls = await (await fetch('/api/polls?' + q)).json();
   const sharedId = new URLSearchParams(location.search).get('poll');
   if (sharedId) polls = polls.filter(p => p.id === sharedId);
+  else if (window.me) polls = polls.filter(p => p.isOwner);
   $('#polls').innerHTML = polls.length ? '' : '<p>No polls yet.</p>';
   for (const p of polls) {
     const div = document.createElement('div');
@@ -62,15 +63,17 @@ async function load() {
     div.innerHTML = `
       <h3></h3>
       <div class="meta"><span class="badge ${p.open ? '' : 'closed'}">${p.open ? timeLeft(p.endsAt) : 'Closed'}</span>
-      🎯 <b class="grp"></b> · by ${p.ownerName || 'unknown'}${p.totalVotes === null ? '' : ' · ' + p.totalVotes + ' votes'} · ends ${new Date(p.endsAt).toLocaleString()}</div>
+      <span class="versiontag">v${p.version}</span> · by ${p.ownerName || 'unknown'}${p.totalVotes === null ? '' : ' · ' + p.totalVotes + ' votes'} · ends ${new Date(p.endsAt).toLocaleString()}</div>
       <p class="desc"></p>
       <div class="sharerow"><input readonly value="${location.origin}/?poll=${p.id}">
       <button type="button" class="ghost copyLink">Copy share link</button></div>
       <div class="identity"></div><div class="opts"></div>
+      ${p.isOwner ? '<button type="button" class="ghost editBtn">✏️ Edit</button> · ' : ''}
       <a href="/api/polls/${p.id}/export.csv">Export CSV</a>`;
     div.querySelector('h3').textContent = p.title;
     div.querySelector('.grp').textContent = p.targetGroup;
     div.querySelector('.desc').textContent = p.description;
+    const eb = div.querySelector('.editBtn'); if (eb) eb.onclick = () => editPoll(p);
     div.querySelector('.copyLink').onclick = async (e) => {
       await navigator.clipboard.writeText(location.origin + '/?poll=' + p.id);
       toast('🔗 Share link copied');
@@ -118,7 +121,7 @@ async function initAuth() {
     document.querySelector('#app').hidden = false;
     document.querySelector('#whoami').innerHTML = '<a href="/" style="color:#c7d2fe">Sign in</a>';
     document.querySelector('#logout').hidden = true;
-    document.querySelector('#create').closest('.card').hidden = true;
+    document.querySelector('#createPollCard').hidden = true; document.querySelector('#newPollBtn').hidden = true;
     document.querySelector('.filters').hidden = true;
     load();
     return;
@@ -232,7 +235,7 @@ $('#createForm').onsubmit = async (e) => {
     type: div.querySelector('.qtype').value,
     options: [...div.querySelectorAll('.qopt')].map(i => i.value),
   }));
-  const r = await fetch('/api/forms', { method: 'POST', headers: {'Content-Type':'application/json'},
+  const r = await fetch(editingFormId ? `/api/forms/${editingFormId}` : '/api/forms', { method: editingFormId ? 'PUT' : 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ title: f.get('title'), description: f.get('description'),
        voterMode: f.get('voterMode'), questionsPerPage: Number(f.get('questionsPerPage')),
       endsAt: (() => { const p = e.target.querySelector('[data-picker]');
@@ -242,7 +245,7 @@ $('#createForm').onsubmit = async (e) => {
   if (!r.ok) { $('#createFormErr').textContent = data.error; return; }
   e.target.reset();
   $('#formQuestions').innerHTML = ''; $('#formQuestions').appendChild(questionBuilder());
-  toast('🎉 Form posted! Share its link.');
+  $('#createFormCard').hidden = true; toast(editingFormId ? '✅ Form updated' : '🎉 Form posted!'); editingFormId = null;
   loadForms();
 };
 
@@ -251,6 +254,7 @@ async function loadForms() {
   let forms = await (await fetch('/api/forms')).json();
   const sharedId = new URLSearchParams(location.search).get('form');
   if (sharedId) forms = forms.filter(f => f.id === sharedId);
+  else if (window.me) forms = forms.filter(f => f.isOwner);
   $('#forms').innerHTML = forms.length ? '' : '<p>No forms yet.</p>';
   for (const f of forms) {
     const div = document.createElement('div');
@@ -259,14 +263,15 @@ async function loadForms() {
     div.innerHTML = `
       <h3>${esc(f.title)}</h3>
       <div class="meta"><span class="badge ${f.open ? '' : 'closed'}">${f.open ? timeLeft(f.endsAt) : 'Closed'}</span>
-      🎯 <b>${esc(f.targetGroup)}</b> · by ${esc(f.ownerName || 'unknown')} · ${f.totalResponses} responses</div>
+      <span class="versiontag">v${f.version}</span> · by ${esc(f.ownerName || 'unknown')} · ${f.totalResponses} responses</div>
       <p class="desc">${esc(f.description)}</p>
       <div class="sharerow"><input readonly value="${location.origin}/?form=${f.id}">
       <button type="button" class="ghost copyLink">Copy share link</button></div>
       <div class="identity"></div>
       <div class="formlayout"><div class="progressrail"></div><form class="fillform"></form></div>
       <div class="pagenav"></div>
-      ${f.isOwner ? `<a href="/api/forms/${f.id}/export.csv">Export responses CSV</a>
+      ${f.isOwner ? `<button type="button" class="ghost editFormBtn">✏️ Edit</button> ·
+        <a href="/api/forms/${f.id}/export.csv">Export responses CSV</a>
         <div class="responses">${(f.responses || []).map(r => `
           <div class="response"><b>${esc(r.voterName || 'Anonymous')}</b>
           ${r.voterEmail ? esc(r.voterEmail) : ''} ${r.verified ? '✓' : ''}
@@ -276,6 +281,7 @@ async function loadForms() {
               : q.type === 'long' ? `<span class="richview">${r.answers[qi] || ''}</span>`
               : esc(r.answers[qi] || '')}</p>`).join('')}
           </div>`).join('') || '<p>No responses yet.</p>'}</div>` : ''}`;
+    const efb = div.querySelector('.editFormBtn'); if (efb) efb.onclick = () => editForm(f);
     div.querySelector('.copyLink').onclick = async () => {
       await navigator.clipboard.writeText(location.origin + '/?form=' + f.id);
       toast('🔗 Share link copied');
@@ -423,7 +429,7 @@ if (new URLSearchParams(location.search).get('form')) {
         document.querySelector('#whoami').innerHTML = '<a href="/" style="color:#c7d2fe">Sign in</a>';
         document.querySelector('#logout').hidden = true;
       }
-      document.querySelector('#createForm').closest('.card').hidden = !window.me;
+      document.querySelector('#createFormCard').hidden = true; document.querySelector('#newFormBtn').hidden = !window.me;
       switchTab(true);
     }
   }, 100);
@@ -490,3 +496,74 @@ document.querySelectorAll('[data-picker]').forEach(picker => {
     setTimeout(() => { i = (i + 1) % words.length; el.textContent = words[i]; el.classList.remove('swap'); }, 350);
   }, 2600);
 })();
+
+// --- Dashboard: my polls/forms, create-new, edit with confirmation ---
+let editingPollId = null, editingFormId = null;
+function confirmEdit() {
+  return new Promise(resolve => {
+    const modal = $('#modal'); modal.hidden = false;
+    $('#modalOk').onclick = () => { modal.hidden = true; resolve(true); };
+    $('#modalCancel').onclick = () => { modal.hidden = true; resolve(false); };
+  });
+}
+$('#newPollBtn').onclick = () => {
+  editingPollId = null;
+  $('#create').reset();
+  $('#pollFormTitle').textContent = 'Create a poll';
+  $('#createPollCard').hidden = false;
+  $('#createPollCard').scrollIntoView({ behavior: 'smooth' });
+};
+$('#newFormBtn').onclick = () => {
+  editingFormId = null;
+  $('#createForm').reset();
+  $('#formQuestions').innerHTML = ''; $('#formQuestions').appendChild(questionBuilder());
+  $('#formFormTitle').textContent = 'Create a form';
+  $('#createFormCard').hidden = false;
+  $('#createFormCard').scrollIntoView({ behavior: 'smooth' });
+};
+async function editPoll(p) {
+  if (!await confirmEdit()) return;
+  editingPollId = p.id;
+  const form = $('#create');
+  form.title.value = p.title; form.description.value = p.description || '';
+  const opts = $('#options'); opts.innerHTML = '';
+  p.options.forEach((o, i) => {
+    const label = document.createElement('label');
+    label.innerHTML = `Option ${i+1} <input class="opt">`;
+    label.querySelector('input').value = o; opts.appendChild(label);
+  });
+  form.querySelector(`input[name=voterMode][value=${p.voterMode}]`).checked = true;
+  form.showStats.checked = p.showStats !== false;
+  $('#pollFormTitle').textContent = `Edit poll (v${p.version} → v${p.version + 1})`;
+  $('#createPollCard').hidden = false;
+  $('#createPollCard').scrollIntoView({ behavior: 'smooth' });
+  toast('Editing — pick a new end date, then Post poll');
+}
+async function editForm(f) {
+  if (!await confirmEdit()) return;
+  editingFormId = f.id;
+  const form = $('#createForm');
+  form.title.value = f.title; form.description.value = f.description || '';
+  form.querySelector(`input[name=voterMode][value=${f.voterMode}]`).checked = true;
+  form.questionsPerPage.value = String(f.questionsPerPage || 0);
+  const wrap = $('#formQuestions'); wrap.innerHTML = '';
+  f.questions.forEach(q => {
+    const qb = questionBuilder();
+    qb.querySelector('.qtext').value = q.text;
+    qb.querySelector('.qtype').value = q.type;
+    qb.querySelector('.qtype').dispatchEvent(new Event('change'));
+    const optsWrap = qb.querySelector('.qopts');
+    optsWrap.querySelectorAll('label').forEach(l => l.remove());
+    (q.options?.length ? q.options : ['Yes','No']).forEach((o, i) => {
+      const label = document.createElement('label');
+      label.innerHTML = `Option ${i+1} <input class="qopt">`;
+      label.querySelector('input').value = o;
+      optsWrap.querySelector('.addQOpt').before(label);
+    });
+    wrap.appendChild(qb);
+  });
+  $('#formFormTitle').textContent = `Edit form (v${f.version} → v${f.version + 1})`;
+  $('#createFormCard').hidden = false;
+  $('#createFormCard').scrollIntoView({ behavior: 'smooth' });
+  toast('Editing — pick a new end date, then Post form');
+}
