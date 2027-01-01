@@ -95,10 +95,13 @@
   </section>
 
   <section class="card" id="groupsCard">
-    <div class="viewhead"><h2>My groups</h2></div>
-    <p class="small">Groups for HR teams, classes, residents — invite a whole group to a form and track who responded.</p>
+    <div class="viewhead"><h2>My groups
+      <span class="infoicon" tabindex="0" role="button" aria-label="About groups">ⓘ
+        <span class="infotip">Invite a whole group to a form and track who responded.
+        Examples: Class 10-A · Sales department · Green Valley Society residents · Doctors of Hyderabad South</span>
+      </span></h2></div>
     <form id="createGroup">
-      <label>Group name <input name="name" required placeholder="e.g. Developers, Class 10-A"></label>
+      <label>Group name <input name="name" required placeholder="e.g. Class 10-A, Sales department, Green Valley Society residents, Doctors of Hyderabad South"></label>
       <button type="submit">Create group</button>
       <p class="err" id="createGroupErr"></p>
     </form>
@@ -106,7 +109,7 @@
   </section>
 </main>
 </section>
-<footer class="sitefoot"><a href="/about.html">About</a> · <a href="/contact.html">Contact</a> · <a href="/?public=1">🌐 Public polls</a> · <a href="/privacy.html">Privacy</a></footer>
+<footer class="sitefoot"><a href="/about.html">About</a> · <a href="/contact.html">Contact</a> · <a href="/?public=1">🌐 Public polls</a> · <a href="/privacy.html">Privacy</a> · <a href="/blog.html">Blog</a> · v1.0</footer>
 <div id="toast" role="status"></div>
 <div id="modal" hidden><div class="modalbox">
   <h3>Edit this?</h3>

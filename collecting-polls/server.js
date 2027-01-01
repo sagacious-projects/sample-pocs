@@ -49,7 +49,6 @@ db.users ||= []; db.sessions ||= {}; db.forms ||= []; db.polls ||= []; db.groups
 // Merge polls into forms: a poll is a form with one radio question.
 // Idempotent; runs on every load until polls is empty, then saved.
 function seedPublic() {
-  if (db.forms.some(f => f.isPublic)) return;
   const mk = (id, title, options, days) => ({
     id, title, description: 'Public poll by Admin — vote and see live results.',
     questions: [{ text: title, type: 'radio', options }],
@@ -59,11 +58,13 @@ function seedPublic() {
     version: 1, history: [], responses: [], groupIds: [], invited: [],
     createdAt: new Date().toISOString(),
   });
-  db.forms.push(
+  const seeds = [
     mk('public-cricket', 'Which team will win the next big cricket match?', ['India', 'Australia', 'England', 'Other'], 30),
-    mk('public-election', 'Who will win the next US election?', ['Democrats', 'Republicans', 'Other'], 180),
+    mk('public-tea-coffee', 'Tea or coffee to start the day?', ['Tea', 'Coffee', 'Neither'], 90),
+    mk('public-wfh', 'Work from home or office?', ['Work from home', 'Office', 'Hybrid'], 90),
     mk('public-ai', 'Will AI replace most office jobs in 5 years?', ['Yes', 'No', 'Partly'], 60),
-  );
+  ];
+  for (const f of seeds) if (!db.forms.some(x => x.id === f.id)) db.forms.push(f);
 }
 function migrate() {
   db.users ||= []; db.sessions ||= {}; db.forms ||= []; db.polls ||= []; db.groups ||= [];
