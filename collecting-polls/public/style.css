@@ -118,3 +118,9 @@ button.ghost.light{color:#c7d2fe}
 .pagenav{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-weight:600}
 .pagenav button:disabled{opacity:.35}
 @media(max-width:560px){.progressrail{gap:4px}.railseg{width:28px;height:28px;font-size:12px}}
+
+.logoutbtn{background:#4f46e5;color:#fff;font-weight:700;padding:9px 18px;border-radius:99px;margin-left:auto}
+.headrow>div{display:flex;align-items:center;gap:14px;margin-left:auto}
+.radioset{border:0;padding:0;margin:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.radioset legend{font-size:14px;font-weight:600;margin-bottom:6px}
+.multi{color:#888;font-weight:400;font-size:13px}

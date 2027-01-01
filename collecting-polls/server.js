@@ -262,6 +262,8 @@ const server = http.createServer(async (req, res) => {
         // Radio tallies are public; free-text answers only for the owner.
         tallies: f.questions.map((q, qi) => q.type === 'radio'
           ? q.options.map((_, oi) => f.responses.filter(r => r.answers[qi] === oi).length)
+          : q.type === 'checkbox'
+          ? q.options.map((_, oi) => f.responses.filter(r => Array.isArray(r.answers[qi]) && r.answers[qi].includes(oi)).length)
           : null),
         responses: isOwner ? f.responses.map(r => ({
           voterName: r.voterName, voterEmail: r.voterEmail, verified: r.verified,
@@ -280,12 +282,12 @@ const server = http.createServer(async (req, res) => {
       if (!b.title?.trim()) return send(res, 400, { error: 'Title is required' });
       const questions = (b.questions || []).map(q => ({
         text: String(q.text || '').trim().slice(0, 500),
-        type: ['radio','short','long'].includes(q.type) ? q.type : 'short',
+        type: ['radio','checkbox','short','long'].includes(q.type) ? q.type : 'short',
         options: (q.options || []).map(o => String(o).trim()).filter(Boolean).slice(0, 10),
       })).filter(q => q.text);
       if (!questions.length) return send(res, 400, { error: 'Add at least one question' });
       for (const q of questions)
-        if (q.type === 'radio' && q.options.length < 2)
+        if ((q.type === 'radio' || q.type === 'checkbox') && q.options.length < 2)
           return send(res, 400, { error: `Question "${q.text.slice(0,40)}" needs at least 2 options (max 10)` });
       let endsAt;
       if (b.endsAt) endsAt = new Date(b.endsAt);
@@ -333,6 +335,10 @@ const server = http.createServer(async (req, res) => {
           const n = Number(a);
           return (n >= 0 && n < q.options.length) ? n : null;
         }
+        if (q.type === 'checkbox') {
+          return (Array.isArray(a) ? a : []).map(Number)
+            .filter(n => n >= 0 && n < q.options.length);
+        }
         return String(a || '').trim().slice(0, q.type === 'long' ? 1000 : 200);
       });
       if (answers.some((a, i) => form.questions[i].type === 'radio' && a === null))
@@ -340,7 +346,7 @@ const server = http.createServer(async (req, res) => {
       form.responses.push({ answers, voterId, voterName, voterEmail, verified, at: new Date().toISOString() });
       save(db);
       const lines = form.questions.map((q, i) =>
-        `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : (answers[i] || '(blank)')}`).join('\n');
+        `${i+1}. ${q.text}\n   → ${q.type === 'radio' ? q.options[answers[i]] : q.type === 'checkbox' ? answers[i].map(n => q.options[n]).join(', ') : (answers[i] || '(blank)')}`).join('\n');
       sendMail(form.ownerEmail, `New form response: ${form.title}`,
         `Someone just filled your form "${form.title}" (target group: ${form.targetGroup}).\n\n` +
         `Respondent: ${voterName || 'Anonymous'}${voterEmail ? ' <' + voterEmail + '>' : ''}${verified ? ' (Google verified)' : voterEmail ? ' (email entered manually)' : ''}\n\n${lines}\n\n` +
@@ -354,7 +360,7 @@ const server = http.createServer(async (req, res) => {
       const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const rows = [['voter_name','voter_email','verified','at', ...form.questions.map(q => q.text)],
         ...form.responses.map(r => [r.voterName || 'Anonymous', r.voterEmail || '', r.verified ? 'google' : '', r.at,
-          ...form.questions.map((q, i) => q.type === 'radio' ? q.options[r.answers[i]] : r.answers[i])])];
+          ...form.questions.map((q, i) => q.type === 'radio' ? q.options[r.answers[i]] : q.type === 'checkbox' ? (r.answers[i]||[]).map(n => q.options[n]).join('; ') : r.answers[i])])];
       return send(res, 200, rows.map(r => r.map(esc).join(',')).join('\n'), 'text/csv');
     }
   }

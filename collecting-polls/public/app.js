@@ -15,7 +15,7 @@ $('#create').onsubmit = async (e) => {
   const body = {
     title: f.get('title'), description: f.get('description'),
     options: [...document.querySelectorAll('.opt')].map(i => i.value),
-    targetGroup: f.get('targetGroup') || 'Everyone',
+    
     tags: (f.get('tags') || '').split(','), voterMode: f.get('voterMode'), showStats: !!f.get('showStats'),
   };
   const picker = e.target.querySelector('[data-picker]');
@@ -194,7 +194,8 @@ function questionBuilder() {
       <textarea class="qtext" rows="2" maxlength="500" required placeholder="Your question"></textarea></label>
     <label>Answer type
       <select class="qtype">
-        <option value="radio">Multiple choice (radio buttons)</option>
+        <option value="radio">Multiple choice (one answer)</option>
+        <option value="checkbox">Checkboxes (multiple answers)</option>
         <option value="short">Short text answer (up to 200 characters)</option>
         <option value="long">Long text answer (up to 1000 characters)</option>
       </select></label>
@@ -207,7 +208,7 @@ function questionBuilder() {
   const count = div.querySelector('.count');
   div.querySelector('.qtext').oninput = (e) => count.textContent = `(${e.target.value.length}/500)`;
   div.querySelector('.qtype').onchange = (e) =>
-    div.querySelector('.qopts').hidden = e.target.value !== 'radio';
+    div.querySelector('.qopts').hidden = !['radio','checkbox'].includes(e.target.value);
   div.querySelector('.addQOpt').onclick = () => {
     const opts = div.querySelectorAll('.qopt');
     if (opts.length >= 10) return toast('Maximum 10 options');
@@ -233,7 +234,7 @@ $('#createForm').onsubmit = async (e) => {
   }));
   const r = await fetch('/api/forms', { method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ title: f.get('title'), description: f.get('description'),
-      targetGroup: f.get('targetGroup') || 'Everyone', voterMode: f.get('voterMode'), questionsPerPage: Number(f.get('questionsPerPage')),
+       voterMode: f.get('voterMode'), questionsPerPage: Number(f.get('questionsPerPage')),
       endsAt: (() => { const p = e.target.querySelector('[data-picker]');
         if (!p.dataset.value) { $('#createFormErr').textContent = 'Please select an end date.'; throw new Error('no date'); }
         return p.dataset.value; })(), questions }) });
@@ -284,7 +285,15 @@ async function loadForms() {
     f.questions.forEach((q, qi) => {
       const block = document.createElement('div');
       block.className = 'qblock';
-      if (q.type === 'radio') {
+      if (q.type === 'checkbox') {
+        const horizontal = q.options.length <= 4 && q.options.every(o => o.length <= 6);
+        block.innerHTML = `<p class="qtitle">${qi+1}. ${esc(q.text)} <em class="multi">(choose any)</em></p>
+          <div class="radios ${horizontal ? 'horizontal' : 'vertical'}">
+          ${q.options.map((o, oi) => `<label class="radioopt">
+            <input type="checkbox" name="q${qi}" value="${oi}" ${done ? 'disabled' : ''}>
+            <span>${esc(o)}</span>${f.tallies?.[qi] ? ` <em>(${f.tallies[qi][oi]})</em>` : ''}</label>`).join('')}
+          </div>`;
+      } else if (q.type === 'radio') {
         // Horizontal when <=4 short options (<=6 chars each), else vertical.
         const horizontal = q.options.length <= 4 && q.options.every(o => o.length <= 6);
         block.innerHTML = `<p class="qtitle">${qi+1}. ${esc(q.text)}</p>
@@ -311,8 +320,8 @@ async function loadForms() {
     const nav = div.querySelector('.pagenav');
     const answered = (qi) => {
       const q = f.questions[qi];
-      if (q.type === 'radio') return !!formEl.querySelector(`input[name=q${qi}]:checked`);
-      const idx = f.questions.slice(0, qi).filter(x => x.type !== 'radio').length;
+      if (q.type === 'radio' || q.type === 'checkbox') return !!formEl.querySelector(`input[name=q${qi}]:checked`);
+      const idx = f.questions.slice(0, qi).filter(x => x.type !== 'radio' && x.type !== 'checkbox').length;
       return !!(formEl.querySelectorAll('.answer')[idx]?.value.trim());
     };
     function renderProgress() {
@@ -350,7 +359,9 @@ async function loadForms() {
       e.preventDefault();
       const answers = f.questions.map((q, qi) => q.type === 'radio'
         ? Number(formEl.querySelector(`input[name=q${qi}]:checked`)?.value ?? -1)
-        : formEl.querySelectorAll('.answer')[[...f.questions].slice(0, qi).filter(x => x.type !== 'radio').length]?.value || '');
+        : q.type === 'checkbox'
+        ? [...formEl.querySelectorAll(`input[name=q${qi}]:checked`)].map(el => Number(el.value))
+        : formEl.querySelectorAll('.answer')[[...f.questions].slice(0, qi).filter(x => x.type !== 'radio' && x.type !== 'checkbox').length]?.value || '');
       const r = await fetch(`/api/forms/${f.id}/respond`, { method: 'POST',
         headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ answers, voterId, voterEmail: emailEl?.value?.trim() || null }) });

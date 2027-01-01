@@ -42,3 +42,9 @@
 - [ ] **Facebook login** for poll takers (later): Facebook app in Meta
       developers, "Continue with Facebook" alongside Google, same
       verified-identity handling as Google mode.
+
+## Forms as assignments (added 2027-01-01)
+
+- [x] Checkbox questions (multiple answers) — useful for student assignments
+- [ ] Rich text / formatting in questions and answers (bold, lists, links,
+      maybe images/code) — plain text for now, add formatting editor later
