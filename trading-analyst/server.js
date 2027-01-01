@@ -343,8 +343,17 @@ async function handle(req, res, basePath = '') {
     }
     if (parts[1] === 'groups') {
       const mine = () => db.groups.filter(g => g.ownerId === user.id);
-      if (parts.length === 2 && req.method === 'GET')
+      if (parts.length === 2 && req.method === 'GET') {
+        if (!user.seededGroups) {
+          user.seededGroups = true;
+          for (const name of ['Group 1', 'Group 2', 'Group 3'])
+            if (!mine().some(g => g.name === name))
+              db.groups.push({ id: crypto.randomUUID(), ownerId: user.id, name,
+                symbols: [], createdAt: new Date().toISOString() });
+          save();
+        }
         return send(res, 200, { groups: mine().map(publicGroup) });
+      }
       if (parts.length === 2 && req.method === 'POST') {
         const b = await readBody(req);
         const name = String(b.name || '').trim().slice(0, 80);
