@@ -233,7 +233,7 @@ $('#createForm').onsubmit = async (e) => {
   }));
   const r = await fetch('/api/forms', { method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ title: f.get('title'), description: f.get('description'),
-      targetGroup: f.get('targetGroup') || 'Everyone', voterMode: f.get('voterMode'),
+      targetGroup: f.get('targetGroup') || 'Everyone', voterMode: f.get('voterMode'), questionsPerPage: Number(f.get('questionsPerPage')),
       endsAt: (() => { const p = e.target.querySelector('[data-picker]');
         if (!p.dataset.value) { $('#createFormErr').textContent = 'Please select an end date.'; throw new Error('no date'); }
         return p.dataset.value; })(), questions }) });
@@ -263,7 +263,8 @@ async function loadForms() {
       <div class="sharerow"><input readonly value="${location.origin}/?form=${f.id}">
       <button type="button" class="ghost copyLink">Copy share link</button></div>
       <div class="identity"></div>
-      <form class="fillform"></form>
+      <div class="formlayout"><div class="progressrail"></div><form class="fillform"></form></div>
+      <div class="pagenav"></div>
       ${f.isOwner ? `<a href="/api/forms/${f.id}/export.csv">Export responses CSV</a>` : ''}`;
     div.querySelector('.copyLink').onclick = async () => {
       await navigator.clipboard.writeText(location.origin + '/?form=' + f.id);
@@ -301,6 +302,44 @@ async function loadForms() {
       }
       formEl.appendChild(block);
     });
+    // Multi-page navigation + progress rail
+    const perPage = f.questionsPerPage || f.questions.length;
+    const pages = Math.ceil(f.questions.length / perPage);
+    let page = 0;
+    const blocks = [...formEl.querySelectorAll('.qblock')];
+    const rail = div.querySelector('.progressrail');
+    const nav = div.querySelector('.pagenav');
+    const answered = (qi) => {
+      const q = f.questions[qi];
+      if (q.type === 'radio') return !!formEl.querySelector(`input[name=q${qi}]:checked`);
+      const idx = f.questions.slice(0, qi).filter(x => x.type !== 'radio').length;
+      return !!(formEl.querySelectorAll('.answer')[idx]?.value.trim());
+    };
+    function renderProgress() {
+      const doneCount = f.questions.filter((_, qi) => answered(qi)).length;
+      rail.innerHTML = `<div class="railcount">${doneCount}/${f.questions.length} answered</div>` +
+        f.questions.map((_, qi) =>
+          `<button type="button" class="railseg ${answered(qi) ? 'done' : 'pending'}" data-q="${qi}" title="Question ${qi+1}">${qi+1}</button>`).join('');
+      rail.querySelectorAll('.railseg').forEach(el => el.onclick = () => {
+        page = Math.floor(Number(el.dataset.q) / perPage); renderPage();
+      });
+    }
+    function renderPage() {
+      blocks.forEach((b, qi) => b.hidden = Math.floor(qi / perPage) !== page);
+      nav.innerHTML = pages > 1 ? `
+        <button type="button" class="ghost" id="prevPage" ${page === 0 ? 'disabled' : ''}>← Previous</button>
+        <span>Page ${page + 1} of ${pages}</span>
+        <button type="button" class="ghost" id="nextPage" ${page === pages - 1 ? 'disabled' : ''}>Next →</button>` : '';
+      const prev = nav.querySelector('#prevPage'), next = nav.querySelector('#nextPage');
+      if (prev) prev.onclick = () => { page--; renderPage(); };
+      if (next) next.onclick = () => { page++; renderPage(); };
+      renderProgress();
+      const submitBtn = formEl.querySelector('button[type=submit]');
+      if (submitBtn) submitBtn.hidden = page !== pages - 1;
+    }
+    formEl.addEventListener('input', renderProgress);
+    formEl.addEventListener('change', renderProgress);
+    renderPage();
     if (!f.isOwner && f.open && !done && !(f.voterMode === 'google' && !window.me)) {
       const btn = document.createElement('button');
       btn.type = 'submit'; btn.textContent = 'Submit response';

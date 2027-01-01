@@ -258,7 +258,7 @@ const server = http.createServer(async (req, res) => {
         targetGroup: f.targetGroup, questions: f.questions,
         createdAt: f.createdAt, endsAt: f.endsAt, open: isOpen(f),
         totalResponses: f.responses.length, ownerName: f.ownerName || null,
-        voterMode: f.voterMode || 'open', isOwner,
+        voterMode: f.voterMode || 'open', isOwner, questionsPerPage: f.questionsPerPage || 0,
         // Radio tallies are public; free-text answers only for the owner.
         tallies: f.questions.map((q, qi) => q.type === 'radio'
           ? q.options.map((_, oi) => f.responses.filter(r => r.answers[qi] === oi).length)
@@ -299,6 +299,7 @@ const server = http.createServer(async (req, res) => {
         createdAt: new Date().toISOString(), endsAt: endsAt.toISOString(),
         responses: [], ownerId: user.id, ownerName: user.name, ownerEmail: user.email,
         voterMode: b.voterMode === 'google' ? 'google' : 'open',
+        questionsPerPage: [1,2,3,4,5].includes(Number(b.questionsPerPage)) ? Number(b.questionsPerPage) : 0,
       };
       db.forms.push(form); save(db);
       return send(res, 201, publicForm(form, req));
