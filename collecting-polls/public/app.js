@@ -174,7 +174,7 @@ function toast(msg) {
 function showApp(name, animate = true) {
   const landing = document.querySelector('#landing');
   const app = document.querySelector('#app');
-  document.querySelector('#whoami').textContent = 'Hi, ' + name;
+  document.querySelector('#whoami').textContent = 'Hi, ' + name + (window.me?.email ? ' (' + window.me.email + ')' : '');
   const reveal = () => {
     landing.hidden = true;
     app.hidden = false;
