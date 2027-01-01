@@ -163,8 +163,16 @@ function publicPoll(p, req) {
   };
 }
 
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'same-origin',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://accounts.google.com; " +
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' https: data:; " +
+    "connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com",
+};
 function send(res, code, body, type = 'application/json') {
-  res.writeHead(code, { 'Content-Type': type });
+  res.writeHead(code, { 'Content-Type': type, ...SEC_HEADERS });
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 }
 function readBody(req) {
@@ -177,7 +185,19 @@ function readBody(req) {
 
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
 
+const hits = new Map();
+function rateLimited(req, limit, windowMs) {
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const now = Date.now();
+  const key = ip + '|' + req.url.split('?')[0].replace(/\/[a-f0-9]{8}(\/|$)/, '/:id$1');
+  const arr = (hits.get(key) || []).filter(ts => now - ts < windowMs);
+  arr.push(now); hits.set(key, arr);
+  if (hits.size > 5000) hits.clear();
+  return arr.length > limit;
+}
 const server = http.createServer(async (req, res) => {
+  if (req.method === 'POST' && rateLimited(req, 30, 60_000))
+    return send(res, 429, { error: 'Too many requests — please wait a minute' });
   const url = new URL(req.url, `http://${req.headers.host}`);
   const parts = url.pathname.split('/').filter(Boolean);
 
@@ -196,14 +216,14 @@ const server = http.createServer(async (req, res) => {
     else { user.name = profile.name; user.email = profile.email; }
     const token = crypto.randomBytes(24).toString('hex');
     db.sessions[token] = user.id; save(db);
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${30*86400}` });
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `session=${token}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=${30*86400}` });
     return res.end(JSON.stringify({ name: user.name, email: user.email }));
   }
   if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
     const m = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
     if (m) delete db.sessions[m[1]];
     save(db);
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'session=; HttpOnly; Path=/; Max-Age=0' });
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'session=; HttpOnly; Secure; Path=/; Max-Age=0' });
     return res.end(JSON.stringify({ ok: true }));
   }
   if (parts[0] === 'api' && parts[1] === 'polls') {
@@ -327,6 +347,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && parts[3] === 'export.csv') {
+      const user = sessionUser(req);
+      if (!user || (poll.ownerId !== user.id && poll.ownerEmail?.toLowerCase() !== user.email?.toLowerCase()))
+        return send(res, 403, { error: 'Only the poll creator can export votes' });
       const rows = [['option', 'votes', 'percent']];
       const voterRows = [['voter_name','voter_email','verified','answer','at'],
         ...poll.votes.map(v => [v.voterName||'Anonymous', v.voterEmail||'', v.verified?'google':'', poll.options[v.option], v.at])];
