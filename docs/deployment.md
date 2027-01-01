@@ -3,19 +3,19 @@
 ## Push to GitHub (one-time)
 
 ```bash
-cd personal-projects
-git remote add origin https://github.com/<your-username>/personal-projects.git
+cd sample-pocs
+git remote add origin https://github.com/sagacious-projects/sample-pocs.git
 git push -u origin main
 ```
 
-Create the empty `personal-projects` repo on GitHub first (private is fine).
+Create the empty `sample-pocs` repo on GitHub first (private is fine).
 
 ## Deploy a project for testing/feedback
 
 - **Render** (free tier): New → Web Service → connect repo →
-  Root Directory `projects/poll-app`, Build Command *(none)*,
+  Root Directory `collecting-polls`, Build Command *(none)*,
   Start Command `node server.js`.
-- **Railway / Fly.io**: point at `projects/poll-app`; `PORT` env is honoured.
+- **Railway / Fly.io**: point at `collecting-polls`; `PORT` env is honoured.
 - **Vercel/Netlify**: best for static frontends; the poll app's Node server
   needs a small adaptation to serverless functions.
 

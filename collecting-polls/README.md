@@ -1,4 +1,4 @@
-# Poll App
+# Collecting Polls (sample POC)
 
 Create polls, target them at a group, collect votes, export results.
 
@@ -23,5 +23,9 @@ node server.js        # http://localhost:3000
 - `POST /api/polls/:id/vote` `{option, voterId, ageGroup?, location?}`
 
 ## Deploy
-See ../../docs/deployment.md. Zero dependencies; honours `PORT`.
-Data lives in `data/polls.json` — use a hosted DB for production.
+See ../docs/deployment.md. Zero dependencies; honours `PORT`.
+
+> Testing/draft POC: data lives in a local JSON file (`data/polls.json`
+> next to server.js, created at runtime). There is no database and no
+> persistent storage — on most free hosts the disk is ephemeral, so
+> polls/votes may reset on redeploy or restart. That is fine for testing.
