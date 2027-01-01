@@ -69,7 +69,10 @@ async function load() {
       <span class="versiontag">v${p.version}</span>${p.participated && !p.isOwner ? ' <span class="badge">✓ You voted</span>' : ''} · by ${p.ownerName || 'unknown'}${p.totalVotes === null ? '' : ' · ' + p.totalVotes + ' votes'} · ends ${new Date(p.endsAt).toLocaleString()}</div>
       <p class="desc"></p>
       <div class="sharerow"><input readonly value="${location.origin}/?poll=${p.id}">
-      <button type="button" class="ghost copyLink">Copy share link</button></div>
+        <button type="button" class="ghost copyLink">Copy</button>
+        <a class="ghost waShare" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(p.title + ' ' + location.origin + '/?poll=' + p.id)}">WhatsApp</a>
+        <button type="button" class="ghost qrBtn">QR</button></div>
+      <div class="qrbox" hidden><img alt="QR code" width="180" height="180" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.origin + '/?poll=' + p.id)}"></div>
       <div class="identity"></div><div class="opts"></div>
       ${p.isOwner ? '<button type="button" class="ghost editBtn">✏️ Edit</button> · <button type="button" class="ghost dupBtn">Duplicate</button> · ' + (p.open ? '<button type="button" class="ghost closeBtn">Close now</button> · ' : '') : ''}
       <a href="/api/polls/${p.id}/export.csv">Export CSV</a>`;
