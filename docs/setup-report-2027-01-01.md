@@ -266,3 +266,33 @@ inside the same project.
   in `render.yaml`.
 - Optional future costs only if the owner chooses: custom domain,
   always-on hosting, a real database. Nothing paid is enabled.
+
+## 11. Update — same day, evening: features + Neon database
+
+Features added after the initial deployment (see git log for commits):
+forms (radio/checkbox/short/rich-text long answers, multi-page with
+progress rail, paste preformatted HTML retained safely), poll stats
+visibility toggle (default show), creator cannot vote/fill own,
+share links, closed-link message, two-month calendar end-date picker,
+dashboard of own polls/forms with create-new flow, edit with
+confirmation popup + versioning (v1, increments; response emails show
+version), minimal theme, landing = headline + sign-in only.
+
+### Why a database became necessary
+JSON file storage on Render free tier is wiped on every redeploy and
+restart — polls/forms/sessions disappeared (observed live 2027-01-01).
+Response emails remained the durable copy until this change.
+
+### Neon Postgres (free)
+- Account: sagacious.projects@gmail.com via Continue with Google
+- Organisation: Sagacious; project: collecting-polls
+- Region: AWS Singapore (ap-southeast-1); branch: production;
+  database: neondb; free plan, no payment method/billing
+- Connection string stored ONLY as Render secret env `DATABASE_URL`
+  on the collecting-polls service (never in repo/chat/docs)
+- App code: `collecting-polls/server.js` — when `DATABASE_URL` is set,
+  state is persisted to Neon via its HTTP SQL API
+  (table `app_state`, one JSONB row); otherwise local JSON file
+- Encryption: Neon encrypts at rest; TLS in transit (sslmode=require)
+- Render free Postgres was rejected: it expires after 30 days;
+  Neon free tier does not expire

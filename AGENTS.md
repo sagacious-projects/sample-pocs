@@ -84,3 +84,8 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
 - Commit to `main` with clear messages; pushing auto-deploys Render.
 - Update docs/planning in the same commit as the change they describe.
 - After deploying, verify the live URL (home page + key endpoints).
+
+- Collecting Polls storage: Neon Postgres free tier (project
+  collecting-polls, AWS Singapore) via DATABASE_URL secret env on
+  Render; JSON file only for local dev. Never commit connection
+  strings. Deploys/restarts no longer wipe data.
