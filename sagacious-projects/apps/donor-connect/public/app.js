@@ -14,6 +14,9 @@ const COMPATIBLE = { 'O-':['O-'], 'O+':['O-','O+'], 'A-':['O-','A-'],
   'A+':['O-','O+','A-','A+'], 'B-':['O-','B-'], 'B+':['O-','O+','B-','B+'],
   'AB-':['O-','A-','B-','AB-'], 'AB+':GROUPS };
 const canDonate = (d, r) => (COMPATIBLE[r] || []).includes(d);
+const isAdminMe = () => me && (me.role === 'admin' || me.role === 'super');
+const roleLabel = r => r === 'super' ? 'super admin'
+  : r === 'admin' ? 'community admin' : r;
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -40,7 +43,7 @@ async function initAuth() {
                 body: JSON.stringify({ credential: resp.credential }) });
               me = await api('/api/me');
               renderAuth(); loadAll(); loadSharedRequest();
-              toast('Signed in' + (me.role === 'admin' ? ' (admin)' : ''));
+              toast('Signed in' + (isAdminMe() ? ` (${roleLabel(me.role)})` : ''));
             } catch (e) { toast(e.message); }
           } });
         google.accounts.id.renderButton($('#googleBtn'),
@@ -56,10 +59,11 @@ async function initAuth() {
 }
 function renderAuth() {
   $('#whoami').innerHTML = me
-    ? `${esc(me.name)} <span class="role ${esc(me.role)}">${esc(me.role)}</span>` : '';
+    ? `${esc(me.name)} <span class="role ${esc(me.role)}">${esc(roleLabel(me.role))}</span>` : '';
   $('#googleBtn').hidden = !!me;
   $('#logout').hidden = !me;
-  $('#adminTab').hidden = !(me && me.role === 'admin');
+  $('#adminTab').hidden = !isAdminMe();
+  renderAdminRequestBox();
   if (me?.donor) {
     const f = $('#donorForm');
     for (const k of ['name', 'bloodGroup', 'pincode', 'city', 'phone', 'lastDonationDate'])
@@ -77,6 +81,59 @@ function needLogin() {
   toast('Sign in with Google first');
   window.scrollTo({ top: 0, behavior: 'smooth' });
   return true;
+}
+function renderAdminRequestBox() {
+  const el = $('#adminRequestBox');
+  if (!el) return;
+  if (!me) {
+    el.innerHTML = '<p class="empty">Sign in and register as a donor to request admin role for your area.</p>';
+    return;
+  }
+  if (me.role === 'super') {
+    el.innerHTML = '<p>👑 You are the <b>super-admin</b>. Approve community admins in the Admin tab.</p>';
+    return;
+  }
+  const r = me.adminRequest;
+  if (me.role === 'admin' || r?.status === 'approved') {
+    el.innerHTML = `<p>✅ You are a <b>community admin</b>${r ? ` for ${esc(r.area)} (${esc(r.pincode)})` : ''}. ` +
+      'You can approve requests and manage hospitals in the Admin tab.</p>';
+    return;
+  }
+  if (!me.donor) {
+    el.innerHTML = '<p class="empty">Register as a donor above first — community admins are drawn from registered donors.</p>';
+    return;
+  }
+  if (r?.status === 'pending') {
+    el.innerHTML = `<p>⏳ Admin request <span class="badge pending">pending</span> for ` +
+      `<b>${esc(r.area)}</b> (${esc(r.pincode)}). The super-admin will review it.</p>`;
+    return;
+  }
+  el.innerHTML = `
+    ${r ? `<p class="hint">Your previous admin request was ${esc(r.status)}. You can request again.</p>` : ''}
+    <p class="hint">Help verify hospital letters and approve requests in your
+      area so the community stays self-sufficient.</p>
+    <form id="adminRequestForm" class="form">
+      <label>Area you cover
+        <input name="area" required placeholder="e.g. Kokapet / Narsingi"></label>
+      <label>Pincode
+        <input name="pincode" inputmode="numeric" maxlength="6" required
+          value="${esc(me.donor.pincode || '')}"></label>
+      <label>Why do you want to be an admin?
+        <textarea name="reason" required minlength="10"
+          placeholder="e.g. I coordinate blood requests in our community"></textarea></label>
+      <button type="submit">Request admin role</button>
+    </form>`;
+  $('#adminRequestForm').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const d = await api('/api/admin-requests', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+      me.adminRequest = d.adminRequest;
+      renderAdminRequestBox();
+      toast('Admin request sent — awaiting super-admin approval');
+    } catch (err) { toast(err.message); }
+  };
 }
 
 // ---- Landing: live stats + map ----
@@ -224,7 +281,7 @@ const letterBadge = r => !r.hasHospitalLetter
     ? '<span class="letterbadge">✅ Hospital letter verified by admin</span>'
     : '<span class="letterbadge pending">🏥 Hospital letter attached — awaiting admin verification</span>';
 const canViewLetter = r => r.hasHospitalLetter &&
-  (r.isMine || me?.role === 'admin' || r.shareLetter);
+  (r.isMine || isAdminMe() || r.shareLetter);
 const letterImg = r => canViewLetter(r)
   ? `<img class="letterimg" alt="Hospital letter" src="${BASE}/api/requests/${r.id}/letter">` : '';
 
@@ -482,6 +539,7 @@ document.addEventListener('click', async e => {
   const stage = e.target.closest('[data-stage]');
   const admin = e.target.closest('[data-admin]');
   const shareLetterBtn = e.target.closest('[data-share-letter]');
+  const roleBtn = e.target.closest('[data-role-action]');
   try {
     if (respond) {
       const units = prompt('Units you can donate (1-5)', '1');
@@ -512,6 +570,14 @@ document.addEventListener('click', async e => {
         ? 'Hospital letter now visible on the share page'
         : 'Hospital letter is private again');
       loadAdmin();
+    } else if (roleBtn) {
+      if (roleBtn.dataset.roleAction === 'revoke' &&
+          !confirm('Revoke this community admin?')) return;
+      await api(`/api/admin/admin-requests/${roleBtn.dataset.id}`, { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: roleBtn.dataset.roleAction }) });
+      toast('Admin request ' + roleBtn.dataset.roleAction + 'd');
+      loadAdmin();
     } else if (admin) {
       await api(`/api/admin/requests/${admin.dataset.id}`, { method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -533,6 +599,7 @@ $('#donorForm').onsubmit = async e => {
     const d = await api('/api/donors/me', { method: 'PUT',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
     me.donor = d.donor;
+    renderAdminRequestBox();
     toast('Donor profile saved. Your phone stays private.');
   } catch (err) { toast(err.message); }
 };
@@ -575,13 +642,37 @@ $('#hospSearch').onclick = loadHospitals;
 
 // ---- Admin ----
 async function loadAdmin() {
-  if (!me || me.role !== 'admin') return;
+  if (!isAdminMe()) return;
   try {
     const o = await api('/api/admin/overview');
     $('#adminOverview').textContent =
       `${o.users} users · ${o.availableDonors}/${o.donors} donors available · ` +
       `${o.pendingApproval} pending · ${o.open} open · ${o.fulfilled} fulfilled · ` +
-      `${o.hospitals} hospitals/blood banks · ${o.responses} responses`;
+      `${o.hospitals} hospitals/blood banks · ${o.responses} responses · ` +
+      `${o.communityAdmins || 0} community admins` +
+      (me.role === 'super' ? ` · ${o.pendingAdminRequests || 0} admin requests pending` : '');
+    $('#superAdminSection').hidden = me.role !== 'super';
+    if (me.role === 'super') {
+      const card = (r, actions) => `<article class="card">
+        <b>${esc(r.name || '')}</b> <span class="meta">${esc(r.email || '')}</span>
+        <span class="badge ${esc(r.status)}">${esc(r.status)}</span>
+        <div class="meta">Covers <b>${esc(r.area)}</b> (${esc(r.pincode)})
+          ${r.donorBloodGroup ? '· donor ' + esc(r.donorBloodGroup) + ' ' + esc(r.donorPincode || '') : ''}
+          · requested ${esc(String(r.createdAt).slice(0, 10))}</div>
+        <div>${esc(r.reason)}</div>
+        <div class="actions">${actions}</div></article>`;
+      const pend = await api('/api/admin/admin-requests?status=pending');
+      $('#pendingAdminRequestList').innerHTML = pend.adminRequests.length
+        ? pend.adminRequests.map(r => card(r,
+            `<button class="smallbtn" data-role-action="approve" data-id="${r.id}">Approve admin</button>
+             <button class="smallbtn ghost" data-role-action="reject" data-id="${r.id}">Reject</button>`)).join('')
+        : '<p class="empty">No pending admin requests.</p>';
+      const appr = await api('/api/admin/admin-requests?status=approved');
+      $('#communityAdminList').innerHTML = appr.adminRequests.length
+        ? appr.adminRequests.map(r => card(r,
+            `<button class="smallbtn ghost" data-role-action="revoke" data-id="${r.id}">Revoke admin</button>`)).join('')
+        : '<p class="empty">No community admins yet.</p>';
+    }
     const d = await api('/api/admin/requests?status=pending_approval');
     $('#pendingList').innerHTML = d.requests.length
       ? d.requests.map(r => requestCard(r, true)).join('')
@@ -614,7 +705,7 @@ $('#importForm').onsubmit = async e => {
   } catch (err) { toast(err.message); }
 };
 
-function loadAll() { loadLanding(); loadRequests(); loadHospitals(); if (me?.role === 'admin') loadAdmin(); }
+function loadAll() { loadLanding(); loadRequests(); loadHospitals(); if (isAdminMe()) loadAdmin(); }
 fillGroups($('#reqGroup'), 'Donor group (any)');
 fillGroups($('#donorForGroup'), 'For patient group (any)');
 fillGroups(document.querySelector('#requestForm [name=bloodGroup]'));

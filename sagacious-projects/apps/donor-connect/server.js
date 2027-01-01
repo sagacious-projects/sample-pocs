@@ -7,7 +7,8 @@
 // Storage: Neon Postgres free via HTTP SQL API when DATABASE_URL is set,
 // whole state as one JSONB row in app_state_donorconnect (gateway pattern);
 // JSON file locally. Logical tables use the dc_ prefix (dc_users,
-// dc_donors, dc_requests, dc_responses, dc_hospitals, dc_audit) — see
+// dc_donors, dc_requests, dc_responses, dc_hospitals, dc_admin_requests,
+// dc_audit) — see
 // README for the migration path to real tables / a separate schema.
 const http = require('http');
 const crypto = require('crypto');
@@ -21,7 +22,7 @@ const STATE_TABLE = /^[a-z_][a-z0-9_]*$/.test(process.env.DONOR_STATE_TABLE || '
 const DATA_FILE = path.join(__dirname, 'data', 'donorconnect.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
-const ADMIN_EMAIL = 'nithin.krishna.t@gmail.com';
+const SUPER_ADMIN_EMAIL = 'nithin.krishna.t@gmail.com';
 const AUDIT_MAX = 500;
 const LETTER_MAX_BYTES = 2 * 1024 * 1024; // decoded hospital-letter photo cap
 
@@ -112,6 +113,7 @@ function ensureShape() {
   db.requests ||= [];   // dc_requests [{id,requesterId,patientName,bloodGroup,unitsNeeded,hospitalName,pincode,city,neededBy,contactPhone,notes,hospitalLetter:{dataUrl,mimeType,sizeBytes,uploadedAt}|null,shareLetter,status,contributions[],createdAt,updatedAt}]
   db.responses ||= [];  // dc_responses [{id,requestId,donorId,userId,unitsPledged,unitsDonated,stage,createdAt,updatedAt}]
   db.hospitals ||= [];  // dc_hospitals [{id,name,type,pincode,city,phone,createdAt}]
+  db.adminRequests ||= []; // dc_admin_requests [{id,userId,reason,area,pincode,status:pending|approved|rejected|revoked,createdAt,updatedAt,decidedBy,decidedAt}]
   db.audit ||= [];      // dc_audit [{t,actor,action,detail}] — never phones
   if (!db.hospitals.length)
     db.hospitals = SEED_HOSPITALS.map(([name, type, pincode, city, lat, lng]) => ({
@@ -180,14 +182,26 @@ async function initDb() {
 }
 
 // ---- Auth ----
-const roleFor = email =>
-  String(email || '').toLowerCase() === ADMIN_EMAIL ? 'admin' : 'user';
-const publicUser = u => u && ({ id: u.id, name: u.name, email: u.email, role: u.role });
+// Roles: 'super' (owner email, manages community admins), 'admin'
+// (approved community admin — all admin powers except managing admins),
+// 'user'. Role is resolved fresh on every request, so approval/revoke
+// takes effect immediately without re-login.
+const isSuperEmail = email =>
+  String(email || '').toLowerCase() === SUPER_ADMIN_EMAIL;
+const approvedAdminRequest = userId => db.adminRequests.find(r =>
+  r.userId === userId && r.status === 'approved') || null;
+function roleForUser(u) {
+  if (!u) return 'user';
+  if (isSuperEmail(u.email)) return 'super';
+  return approvedAdminRequest(u.id) ? 'admin' : 'user';
+}
+const publicUser = u => u && ({ id: u.id, name: u.name, email: u.email,
+  role: roleForUser(u) });
 function sessionUser(req) {
   const m = (req.headers.cookie || '').match(/donor_session=([a-f0-9]+)/);
   if (!m) return null;
   const user = db.users.find(u => u.id === db.sessions[m[1]]) || null;
-  if (user) user.role = roleFor(user.email);
+  if (user) user.role = roleForUser(user);
   return user;
 }
 async function verifyGoogleToken(credential) {
@@ -246,7 +260,27 @@ function pincodeScore(a, b) {
 const mapsLink = q => 'https://www.openstreetmap.org/search?query=' +
   encodeURIComponent(q);
 const donorOf = userId => db.donors.find(d => d.userId === userId) || null;
-const isAdmin = u => u && u.role === 'admin';
+const isSuper = u => u && u.role === 'super';
+const isAdmin = u => u && (u.role === 'admin' || u.role === 'super');
+// One active (pending or approved) admin request per user; rejected /
+// revoked users may apply again.
+const activeAdminRequest = userId => db.adminRequests.find(r =>
+  r.userId === userId && ['pending', 'approved'].includes(r.status)) || null;
+const latestAdminRequest = userId => [...db.adminRequests]
+  .filter(r => r.userId === userId)
+  .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] || null;
+function publicAdminRequest(r) {
+  if (!r) return null;
+  const u = db.users.find(x => x.id === r.userId);
+  const d = donorOf(r.userId);
+  return { id: r.id, userId: r.userId,
+    name: u ? u.name : null, email: u ? u.email : null,
+    donorBloodGroup: d ? d.bloodGroup : null,
+    donorPincode: d ? d.pincode : null,
+    reason: r.reason, area: r.area, pincode: r.pincode,
+    status: r.status, createdAt: r.createdAt, updatedAt: r.updatedAt,
+    decidedBy: r.decidedBy || null, decidedAt: r.decidedAt || null };
+}
 
 // Privacy: donor phone only to self, admin, or a requester whose request
 // this donor has volunteered for. Request contact only to requester,
@@ -468,6 +502,9 @@ const needLogin = (res, user) =>
   user ? false : (send(res, 401, { error: 'Sign in first' }), true);
 const needAdmin = (res, user) =>
   isAdmin(user) ? false : (send(res, 403, { error: 'Admin only' }), true);
+const needSuper = (res, user) =>
+  isSuper(user) ? false
+    : (send(res, 403, { error: 'Super-admin only: community admins cannot manage other admins' }), true);
 
 async function handle(req, res, basePath = '') {
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -490,7 +527,8 @@ async function handle(req, res, basePath = '') {
         return send(res, 200, publicStats());
       if (parts[1] === 'me' && req.method === 'GET')
         return send(res, 200, user ? { ...publicUser(user),
-          donor: donorOf(user.id) ? publicDonor(donorOf(user.id), user) : null } : null);
+          donor: donorOf(user.id) ? publicDonor(donorOf(user.id), user) : null,
+          adminRequest: publicAdminRequest(latestAdminRequest(user.id)) } : null);
       if (parts[1] === 'auth' && parts[2] === 'google' && req.method === 'POST') {
         const b = await readBody(req);
         const profile = b.credential ? await verifyGoogleToken(b.credential) : null;
@@ -498,10 +536,11 @@ async function handle(req, res, basePath = '') {
         let u = db.users.find(x => x.sub === profile.sub);
         if (!u) {
           u = { id: crypto.randomUUID(), sub: profile.sub, name: profile.name,
-            email: profile.email, role: roleFor(profile.email),
+            email: profile.email, role: 'user',
             createdAt: new Date().toISOString() };
           db.users.push(u);
-        } else { u.name = profile.name; u.email = profile.email; u.role = roleFor(u.email); }
+        } else { u.name = profile.name; u.email = profile.email; }
+        u.role = roleForUser(u);
         const token = crypto.randomBytes(24).toString('hex');
         db.sessions[token] = u.id;
         audit(u, 'auth.signin', u.role);
@@ -517,6 +556,46 @@ async function handle(req, res, basePath = '') {
         res.writeHead(200, { 'Content-Type': 'application/json', ...SEC_HEADERS,
           'Set-Cookie': `donor_session=; HttpOnly; Secure; Path=${cookiePath}; Max-Age=0` });
         return res.end(JSON.stringify({ ok: true }));
+      }
+
+      // ---- Community admin requests ----
+      if (parts[1] === 'admin-requests') {
+        if (needLogin(res, user)) return;
+        if (req.method === 'GET' && parts[2] === 'me')
+          return send(res, 200,
+            { adminRequest: publicAdminRequest(latestAdminRequest(user.id)) });
+        if (req.method === 'POST' && !parts[2]) {
+          if (isSuper(user))
+            return send(res, 400, { error: 'You are already the super-admin' });
+          if (isAdmin(user))
+            return send(res, 400, { error: 'You are already a community admin' });
+          if (!donorOf(user.id))
+            return send(res, 400,
+              { error: 'Register as a donor first, then request admin role' });
+          if (activeAdminRequest(user.id))
+            return send(res, 400,
+              { error: 'You already have an active admin request' });
+          const b = await readBody(req);
+          const reason = str(b.reason, 500);
+          const area = str(b.area, 120);
+          const pincode = str(b.pincode, 6) || donorOf(user.id).pincode;
+          if (reason.length < 10)
+            return send(res, 400,
+              { error: 'Please give a short reason (at least 10 characters)' });
+          if (!area)
+            return send(res, 400, { error: 'Area you cover is required' });
+          if (!validPincode(pincode))
+            return send(res, 400, { error: 'Valid 6-digit pincode required' });
+          const now = new Date().toISOString();
+          const r = { id: crypto.randomUUID(), userId: user.id, reason, area,
+            pincode, status: 'pending', createdAt: now, updatedAt: now,
+            decidedBy: null, decidedAt: null };
+          db.adminRequests.push(r);
+          audit(user, 'adminRequest.create', `${r.id} ${area} ${pincode}`);
+          save();
+          return send(res, 201, { adminRequest: publicAdminRequest(r) });
+        }
+        return send(res, 404, { error: 'Not found' });
       }
 
       // ---- Donors ----
@@ -809,9 +888,45 @@ async function handle(req, res, basePath = '') {
         return send(res, 200, { hospital: publicHospital(h) });
       }
 
-      // ---- Admin ----
+      // ---- Admin (community admins + super-admin) ----
       if (parts[1] === 'admin') {
         if (needLogin(res, user) || needAdmin(res, user)) return;
+        // Managing other admins is super-admin only.
+        if (parts[2] === 'admin-requests') {
+          if (needSuper(res, user)) return;
+          if (req.method === 'GET' && !parts[3]) {
+            const status = url.searchParams.get('status') || '';
+            const rows = db.adminRequests
+              .filter(r => !status || r.status === status)
+              .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+              .map(publicAdminRequest);
+            return send(res, 200, { count: rows.length, adminRequests: rows });
+          }
+          if (req.method === 'PUT' && parts[3]) {
+            const r = db.adminRequests.find(x => x.id === parts[3]);
+            if (!r) return send(res, 404, { error: 'Admin request not found' });
+            const b = await readBody(req);
+            const action = str(b.action, 20);
+            const transitions = { approve: ['pending', 'approved'],
+              reject: ['pending', 'rejected'], revoke: ['approved', 'revoked'] };
+            const tr = transitions[action];
+            if (!tr) return send(res, 400,
+              { error: 'Action must be approve, reject or revoke' });
+            if (r.status !== tr[0]) return send(res, 400,
+              { error: `Cannot ${action} a ${r.status} admin request` });
+            r.status = tr[1];
+            r.decidedBy = user.email;
+            r.decidedAt = new Date().toISOString();
+            r.updatedAt = r.decidedAt;
+            const target = db.users.find(x => x.id === r.userId);
+            if (target) target.role = roleForUser(target);
+            audit(user, 'adminRequest.' + action,
+              `${r.id} ${target ? target.email : r.userId} ${r.area} ${r.pincode}`);
+            save();
+            return send(res, 200, { adminRequest: publicAdminRequest(r) });
+          }
+          return send(res, 404, { error: 'Not found' });
+        }
         if (parts[2] === 'overview' && req.method === 'GET')
           return send(res, 200, {
             users: db.users.length, donors: db.donors.length,
@@ -820,7 +935,9 @@ async function handle(req, res, basePath = '') {
             pendingApproval: db.requests.filter(r => r.status === 'pending_approval').length,
             open: db.requests.filter(r => r.status === 'open').length,
             fulfilled: db.requests.filter(r => r.status === 'fulfilled').length,
-            hospitals: db.hospitals.length, responses: db.responses.length });
+            hospitals: db.hospitals.length, responses: db.responses.length,
+            pendingAdminRequests: db.adminRequests.filter(r => r.status === 'pending').length,
+            communityAdmins: db.adminRequests.filter(r => r.status === 'approved').length });
         if (parts[2] === 'requests' && req.method === 'GET') {
           const status = url.searchParams.get('status') || '';
           const rows = db.requests.filter(r => !status || r.status === status)

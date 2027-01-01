@@ -6,7 +6,7 @@ donors**, contacts stay private until a donor volunteers, and fulfilment
 is tracked unit by unit (donor pledges + blood-bank contributions).
 
 - Live (after deploy): https://sagacious-projects.onrender.com/donor-connect/
-- Footer version: v0.5 (increment every deploy)
+- Footer version: v0.6 (increment every deploy)
 - Testing/draft notice stays in the UI until the owner says otherwise.
   In a real emergency, call the hospital / blood bank directly.
 
@@ -80,12 +80,22 @@ is tracked unit by unit (donor pledges + blood-bank contributions).
   every 60 seconds. Public stats expose counts and approved open
   requests only — no patient names, no phones, nothing pending
   approval.
-- **Admin** (`nithin.krishna.t@gmail.com`): overview counts, approve /
-  reject / fulfil / cancel / reopen requests, donor list, hospital
-  CRUD/import, audit log.
+- **Community admins**: registered donors can request admin role from
+  the Donate tab (reason + area/pincode they cover; one active
+  pending/approved request per user, rejected/revoked may re-apply).
+  Roles resolve fresh on every request: `super`
+  (`nithin.krishna.t@gmail.com`, approves/rejects/revokes community
+  admins), `admin` (approved community admin — approve/reject blood
+  requests, hospital CRUD/import, share-letter toggle, donor list,
+  audit log; cannot manage other admins), `user`. Approval/revoke
+  takes effect immediately without re-login. Admin tab shows pending
+  admin requests + current community admins to the super-admin only;
+  header badge shows super/community admin. Every role change is
+  audit-logged (`adminRequest.create/approve/reject/revoke`).
 - **Security**: Google ID-token verification (audience-checked),
   httpOnly/Secure session cookie scoped to `/donor-connect`, role
-  derived from email on every request, POST rate limit (30/min/IP),
+  (`super`/`admin`/`user`) resolved on every request from email +
+  approved `dc_admin_requests`, POST rate limit (30/min/IP),
   CSP + security headers, input validation, audit log of sign-ins and
   every state change.
 
@@ -121,6 +131,10 @@ today; mobile apps will later send the Google ID token to
 | PUT | `/admin/requests/:id` `{action?,shareLetter?}` | admin | approve/reject/fulfil/cancel/reopen; toggle public letter sharing |
 | GET | `/admin/donors` | admin | all donors |
 | GET | `/admin/audit?limit=` | admin | audit log |
+| POST | `/admin-requests` `{reason,area,pincode}` | donor | request community-admin role (one active per user) |
+| GET | `/admin-requests/me` | user | own latest admin request |
+| GET | `/admin/admin-requests?status=` | super | list admin requests |
+| PUT | `/admin/admin-requests/:id` `{action}` | super | approve / reject / revoke community admin |
 
 ## Storage / data model
 
@@ -129,7 +143,8 @@ Postgres free table **`app_state_donorconnect`** (env
 `DONOR_STATE_TABLE` override, validated identifier) via the shared
 gateway `DATABASE_URL`; local `data/donorconnect.json` (gitignored) for
 dev. Logical tables use the **`dc_` prefix**: `dc_users`, `dc_donors`,
-`dc_requests`, `dc_responses`, `dc_hospitals`, `dc_audit`.
+`dc_requests`, `dc_responses`, `dc_hospitals`, `dc_admin_requests`,
+`dc_audit`.
 
 Hospital letter photos are currently stored as base64 data URLs inside
 the JSONB state. That is a size concern: each letter adds up to ~2 MB
