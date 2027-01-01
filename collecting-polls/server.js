@@ -53,6 +53,16 @@ async function initDb() {
   const row = res.rows?.[0];
   if (row?.data) { db = row.data; }
   db.users ||= []; db.sessions ||= {}; db.forms ||= []; db.polls ||= [];
+  if (!db.polls.some(p => p.title === 'Did you cook dinner?')) {
+    db.polls.push({ id: 'dinner01', title: 'Did you cook dinner?', description: '',
+      options: ['Yes', 'No', 'Order'], targetGroup: 'Everyone', tags: ['Wife'],
+      createdAt: new Date().toISOString(),
+      endsAt: '2027-01-01T18:29:00.000Z', votes: [],
+      ownerId: 'seed-owner', ownerName: 'nithin krishna',
+      ownerEmail: 'nithin.krishna.t@gmail.com',
+      voterMode: 'google', showStats: true, version: 1 });
+    save(db);
+  }
   console.log('Storage: Neon Postgres,', db.polls.length, 'polls,', db.forms.length, 'forms loaded');
 }
 // --- Mailer: email each response to the poll creator via Gmail API ---
