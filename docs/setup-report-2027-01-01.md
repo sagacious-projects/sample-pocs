@@ -102,7 +102,7 @@ can be understood, repeated, or handed over later.
 4. Created Web OAuth client **"Collecting Polls Web"**:
    - Client ID (public identifier, safe to share, recorded in
      `collecting-polls/.env.example`):
-     `699206873229-qsfo2i0s5r8l7b1v6b1b2c4k4d3g6j9o.apps.googleusercontent.com`
+     `699206873229-qsfovopiprpmtv3hmq7kmhgtflnto977.apps.googleusercontent.com`
    - Authorised JavaScript origins: `http://localhost:3000` first;
      `https://collecting-polls.onrender.com` added after deployment (§7).
    - No client secret is recorded in the repo.
@@ -239,6 +239,22 @@ can be understood, repeated, or handed over later.
 - Google Cloud project: **Sagacious Projects** (`sagacious-projects`),
   billing **not** enabled
 - Render: free web service `collecting-polls`, no payment method
+
+### Fix after first friend test (same day)
+
+First sign-in attempt by the owner failed with **Error 401: invalid_client**
+("The OAuth client was not found"). Cause: the Client ID recorded during
+initial setup was incorrect. Fix: read the exact Client ID of
+"Collecting Polls Web" from Google Cloud Console
+(`699206873229-qsfovopiprpmtv3hmq7kmhgtflnto977.apps.googleusercontent.com`),
+confirmed authorised origins, updated `GOOGLE_CLIENT_ID` in Render
+environment, redeployed, and corrected the ID in this repo
+(`.env.example`, `render.yaml`, this report). Lesson: always copy Client
+IDs directly from the console and verify sign-in end-to-end before sharing.
+
+Also confirmed: the Google Cloud project name **"Sagacious Projects"** is
+intentionally generic for future apps; each app gets its own OAuth client
+inside the same project.
 
 ## 13. Known limitations / next steps
 
