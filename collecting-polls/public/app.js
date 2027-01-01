@@ -74,7 +74,6 @@ async function load() {
       ${p.isOwner ? '<button type="button" class="ghost editBtn">✏️ Edit</button> · <button type="button" class="ghost dupBtn">Duplicate</button> · ' + (p.open ? '<button type="button" class="ghost closeBtn">Close now</button> · ' : '') : ''}
       <a href="/api/polls/${p.id}/export.csv">Export CSV</a>`;
     div.querySelector('h3').textContent = p.title;
-    div.querySelector('.grp').textContent = p.targetGroup;
     div.querySelector('.desc').textContent = p.description;
     const eb = div.querySelector('.editBtn'); if (eb) eb.onclick = () => editPoll(p);
     const qb = div.querySelector('.qrBtn'); if (qb) qb.onclick = () => { div.querySelector('.qrbox').hidden = !div.querySelector('.qrbox').hidden; };
