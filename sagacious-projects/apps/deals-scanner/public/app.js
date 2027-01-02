@@ -33,6 +33,7 @@ function displayName(p) {
   return rest ? `${brand} ${rest}` : brand;
 }
 let waitingOpen = false; // Waiting section starts collapsed; remember toggle
+const atPriceSeen = new Set(); // celebrate only newly-seen at-price items
 let portal = 'firstclub';
 let me = null;
 const PAGE_SIZE = 100;
@@ -275,8 +276,8 @@ async function loadDeals(scrollToDeals = false) {
   // Steals get their own small query (top 20) so the section does not
   // depend on which deals page is showing; count is the true total.
   const stealParams = new URLSearchParams({ ...filters,
-    verdict: 'steal', limit: 20, page: 1 });
-  const [d, stealsRes, tracked, waiting] = await Promise.all([
+    verdict: 'steal', limit: 20, page: 1, excludeAtPrice: '1' });
+  const [d, stealsRes, tracked, waiting, atPrice] = await Promise.all([
     api('/api/deals?' + params),
     verdict && verdict !== 'steal'
       ? Promise.resolve(null) : api('/api/deals?' + stealParams),
@@ -284,6 +285,9 @@ async function loadDeals(scrollToDeals = false) {
       ($('#showUninterested').checked ? '&showUninterested=1' : '')) : Promise.resolve(null),
     // Waiting-for-price section: own query, closest to target first.
     me ? api(`/api/deals?portal=${portal}&waiting=1&limit=${PAGE_SIZE}` +
+      ($('#showUninterested').checked ? '&showUninterested=1' : '')) : Promise.resolve(null),
+    // At-your-price section: own expected met, biggest saving first.
+    me ? api(`/api/deals?portal=${portal}&atPrice=1&limit=${PAGE_SIZE}` +
       ($('#showUninterested').checked ? '&showUninterested=1' : '')) : Promise.resolve(null),
   ]);
   if (seq !== loadSeq) return; // a newer load superseded this one
@@ -302,6 +306,19 @@ async function loadDeals(scrollToDeals = false) {
   $('#meta').textContent = `${d.count} deals · last scan ` +
     (d.lastScanAt ? new Date(d.lastScanAt).toLocaleString('en-IN') : 'never') +
     (d.lastScanSource ? ` (${d.lastScanSource})` : '');
+  // At your price: most important, first, never collapsible. The
+  // celebrate class (glow + icon bounce) only plays when an item is
+  // newly seen, so filter typing doesn't replay it.
+  const atPriceNew = atPrice?.deals.some(p => !atPriceSeen.has(p.fsn));
+  atPrice?.deals.forEach(p => atPriceSeen.add(p.fsn));
+  $('#atprice').innerHTML = atPrice?.deals.length
+    ? `<div class="atpricebox${atPriceNew ? ' celebrate' : ''}">` +
+      `<h2><span class="atpriceicon" aria-hidden="true">🎉</span> ` +
+      `✅ At your price (${atPrice.count}` +
+      (atPrice.returned < atPrice.count ? `, showing ${atPrice.returned}` : '') +
+      ')</h2><p class="empty">At or below your expected price — ready to buy.</p>' +
+      atPrice.deals.map(row).join('') + '</div>'
+    : '';
   // Empty Tracked section is hidden entirely (saves scroll).
   $('#tracked').innerHTML = tracked?.deals.length
     ? `<h2>⭐ Tracked (${tracked.count})</h2>` + tracked.deals.map(row).join('')
@@ -314,7 +331,7 @@ async function loadDeals(scrollToDeals = false) {
       '<span class="state-closed">Collapsed</span>' +
       '<span class="state-open">Expanded</span>' +
       '<span class="waitingchevron">▸</span></span></summary>' +
-      '<p class="empty">Above your expected price — they move into Deals once the price drops to it.</p>' +
+      '<p class="empty">Above your expected price — they move into ✅ At your price once the price drops to it.</p>' +
       waiting.deals.map(row).join('') + '</details>'
     : '';
   const steals = stealsRes?.deals || [];

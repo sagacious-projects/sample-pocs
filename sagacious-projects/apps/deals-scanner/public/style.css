@@ -160,7 +160,7 @@ h2{font-size:19px;margin:24px 0 10px}
 .stickybar.stuck .pager{margin:6px 0}
 .stickybar.stuck .pagebtn{padding:4px 11px;font-size:13px}
 /* Anchor/scroll targets clear the sticky bar. */
-#tracked,#waiting,#steals,#deals{scroll-margin-top:150px}
+#atprice,#tracked,#waiting,#steals,#deals{scroll-margin-top:150px}
 /* Waiting-for-price: collapsible, collapsed by default. A distinct
    light-amber rounded box + a "Collapsed ▸ / Expanded ▾" pill on the
    right make the state obvious at a glance (a bare ▸ after the title
@@ -239,3 +239,27 @@ h2{font-size:19px;margin:24px 0 10px}
 .modalclear{display:block;margin:12px auto 0;background:none;color:#dc2626;
   padding:4px 10px;font-size:13px;font-weight:600}
 .modalclear:hover{text-decoration:underline;opacity:1}
+
+/* At-your-price (v1.8): the action section, first and never
+   collapsible. Green rounded box; when a newly-met item appears the
+   box gently pulses/glows and the 🎉 bounces once (app.js adds
+   .celebrate only for newly-seen items, so re-renders don't replay
+   it). Reduced-motion users get no animation. */
+.atpricebox{background:#ecfdf5;border:1px solid #6ee7b7;border-radius:16px;
+  padding:2px 16px 10px;margin:24px 0 10px}
+.atpricebox h2{margin:12px 0 4px}
+.atpricebox .empty{margin:0 0 8px;color:#047857}
+.atpriceicon{display:inline-block}
+.atpricebox.celebrate{animation:atpriceglow 1.2s ease-in-out 3}
+.atpricebox.celebrate .atpriceicon{animation:atpricebounce .9s ease 1}
+@keyframes atpriceglow{
+  0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,0);border-color:#6ee7b7}
+  50%{box-shadow:0 0 0 6px rgba(16,185,129,.18),0 4px 18px rgba(16,185,129,.25);
+    border-color:#34d399}}
+@keyframes atpricebounce{
+  0%,100%{transform:translateY(0) scale(1)}
+  30%{transform:translateY(-7px) scale(1.25) rotate(-8deg)}
+  55%{transform:translateY(0) scale(1.05)}
+  75%{transform:translateY(-3px) scale(1.12) rotate(5deg)}}
+@media (prefers-reduced-motion:reduce){
+  .atpricebox.celebrate,.atpricebox.celebrate .atpriceicon{animation:none}}

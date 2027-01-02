@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v1.7**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v1.8**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -109,6 +109,16 @@ tracked lists for that user only, until they tick **"Show
 uninterested"** to view it (dimmed, 👎 highlighted) and undo. Pref
 changes are logged (admin Logs tab + `/api/logs`).
 
+**At your price:** for a signed-in user, an item at/below **their own**
+expected price (never the admin suggestion, not not-worth) is shown
+first, in a green **✅ At your price** section above Tracked/Waiting/
+Steals — the action item, so it is **not collapsible**. Sorted biggest
+saving % vs expected first; a newly-met item gets a gentle green
+pulse/glow + 🎉 bounce once (disabled under `prefers-reduced-motion`,
+not replayed on filter re-renders). At-price items are excluded from
+the **Steal-deals** section to avoid duplication, but stay in the main
+Deals list (decision: steals-only exclusion).
+
 **Waiting for your price:** for a signed-in user, an item whose current
 price is still above **their own** expected price (never the admin
 suggestion, not not-worth) is excluded from the main Deals and
@@ -116,8 +126,8 @@ Steal-deals lists and
 shown instead in a **🎯 Waiting for your price** section (below Tracked),
 sorted closest-to-target % first, with the expected/diff line and a
 progress bar. Once the price drops to/below the expected price it moves
-back into Deals. Signed-out browsing is unchanged; the Tracked section
-still shows tracked items even while waiting.
+into **✅ At your price**. Signed-out browsing is unchanged; the Tracked
+section still shows tracked items even while waiting.
 
 ## JSON API (for the AI assistant)
 
@@ -134,7 +144,7 @@ scraping the UI. Base path is `/deals-scanner` on the gateway, empty standalone.
 | `GET /api/prefs` | Login required: `{user, prefs, adminDefaults}` |
 | `PUT /api/prefs` | Login required: `{fsn, expectedPrice?, tracked?, uninterested?}` (0 = not worth → ₹1; `null` clears) or bulk `{prefs:{fsn:{...}}}` |
 | `GET /api/portals` | Portals + enabled flags, product count, last scan |
-| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&page=1&limit=100&sort=off\|verdict&tracked=1&showUninterested=1&waiting=1&includeWaiting=1` | Paginated deals (100/page max: `limit` default/max 100, `page` default 1, clamped to range; response carries `count`/`total`, `page`, `pages`, `limit`, `returned`) with verdict/threshold/history stats + category list; the viewer's uninterested items are excluded unless `showUninterested=1`; for a signed-in viewer, waiting-for-price items (above the viewer's **own** expected price, not not-worth; admin-suggested-only items stay in Deals) are excluded unless `waiting=1` (only those, closest-to-target % first) or `includeWaiting=1`; each deal also carries `userExpectedPrice` (**own only**, `null` if the viewer set none), `adminSuggestedPrice` + `adminNotWorth` (the admin's separate label, included even when signed out), `expectedSource` (`own`/`admin`/`null` — which one the row headlines), `notWorth` (own only), `tracked`, `uninterested`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (all three own-only, `null` without an own expected price) |
+| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&page=1&limit=100&sort=off\|verdict&tracked=1&showUninterested=1&waiting=1&includeWaiting=1&atPrice=1&excludeAtPrice=1` | Paginated deals (100/page max: `limit` default/max 100, `page` default 1, clamped to range; response carries `count`/`total`, `page`, `pages`, `limit`, `returned`) with verdict/threshold/history stats + category list; the viewer's uninterested items are excluded unless `showUninterested=1`; for a signed-in viewer, waiting-for-price items (above the viewer's **own** expected price, not not-worth; admin-suggested-only items stay in Deals) are excluded unless `waiting=1` (only those, closest-to-target % first) or `includeWaiting=1`; `atPrice=1` returns only items at/below the viewer's own expected price (not not-worth, biggest saving % first), and `excludeAtPrice=1` drops those from a list (used by the Steal-deals section; they remain in the main Deals list); each deal also carries `userExpectedPrice` (**own only**, `null` if the viewer set none), `adminSuggestedPrice` + `adminNotWorth` (the admin's separate label, included even when signed out), `expectedSource` (`own`/`admin`/`null` — which one the row headlines), `notWorth` (own only), `tracked`, `uninterested`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (all three own-only, `null` without an own expected price) |
 | `GET /api/products/:fsn` | One product (analysed, with prefs fields) + full price history |
 | `GET /api/logs?limit=` | **Admin only** (401 signed out, 403 non-admin): recent logs |
 | `POST /api/scan` | Trigger a FirstClub scan now |
@@ -165,7 +175,10 @@ v1.4 scroll-jump fix: previously scrolling after typing a search jumped
 back to the top via sentinel re-triggering + scroll anchoring to the
 focused search input; re-renders also preserve scroll position, stale
 search responses are ignored, and Enter blurs the search box),
-**⭐ Tracked** section on top (signed-in, hidden entirely when empty),
+**✅ At your price** green section first (signed-in, own expected met,
+not collapsible, gentle pulse/glow + 🎉 bounce once for newly-met
+items, reduced-motion safe; excluded from Steal deals, kept in Deals),
+**⭐ Tracked** section (signed-in, hidden entirely when empty),
 **🎯 Waiting for your price** section (signed-in, items above the
 user's **own** expected price only — admin-suggested items stay in
 Deals with a purple "Admin suggested" label — collapsible and collapsed
@@ -184,7 +197,7 @@ once) with price/MRP/% off, verdict badge, "buy ≤ threshold" rounded to
 the nearest rupee,
 usual/lowest prices, your expected price + difference (or the separate purple "Admin suggested" label), ★ track (grey/gold),
 👎 uninterested and ✏️ expected-price buttons. The top pager sits right
-after the header/filter area (before Tracked/Waiting/Steals/Deals), with
+after the header/filter area (before At-your-price/Tracked/Waiting/Steals/Deals), with
 a second pager below the list.
 Minimal theme matching the other POCs; footer shows version.
 

@@ -12,7 +12,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v1.7' });
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v1.8' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -393,17 +393,32 @@ function dealsQuery(url, user = null) {
   const isWaiting = p => !!user && p.expectedSource === 'own'
     && p.userExpectedPrice != null && !p.notWorth
     && p.price > p.userExpectedPrice;
+  // At-your-price: signed-in user's OWN expected price met
+  // (price <= expected, never the admin suggestion, not not-worth).
+  // atPrice=1 returns only those, biggest saving % first. They stay in
+  // the main Deals list, but excludeAtPrice=1 drops them from the
+  // Steal-deals section so the top section isn't duplicated there.
+  const atPriceOnly = ['1', 'true'].includes(url.searchParams.get('atPrice') || '');
+  const excludeAtPrice =
+    ['1', 'true'].includes(url.searchParams.get('excludeAtPrice') || '');
+  const isAtPrice = p => !!user && p.expectedSource === 'own'
+    && p.userExpectedPrice != null && !p.notWorth
+    && p.price <= p.userExpectedPrice;
   let rows = Object.values(db.products)
     .filter(p => p.portal === portal && p.stock !== false)
     .map(p => withPrefs(analyse(p), user))
     .filter(p => (showUninterested || !p.uninterested)
       && (waitingOnly ? isWaiting(p) : (includeWaiting || !isWaiting(p)))
+      && (atPriceOnly ? isAtPrice(p) : (!excludeAtPrice || !isAtPrice(p)))
       && (!trackedOnly || p.tracked) && p.off >= minOff
       && (!category || p.cat.toLowerCase() === category)
       && (!verdict || p.verdict === verdict)
       && (!q || `${p.brand} ${p.name} ${p.cat}`.toLowerCase().includes(q)));
   const rank = { steal: 0, good: 1, ok: 2, inflated: 3 };
-  rows.sort(waitingOnly
+  rows.sort(atPriceOnly
+    // Biggest saving vs expected first (most negative diff %).
+    ? (a, b) => a.diffFromExpectedPct - b.diffFromExpectedPct
+    : waitingOnly
     // Closest to target first (smallest % above expected).
     ? (a, b) => a.diffFromExpectedPct - b.diffFromExpectedPct
     : sort === 'verdict'
@@ -417,7 +432,7 @@ function dealsQuery(url, user = null) {
   const page = Math.min(Math.max(pageParam, 1), pages);
   const deals = rows.slice((page - 1) * limit, page * limit);
   return { portal, user: publicUser(user), trackedOnly, showUninterested,
-    waitingOnly,
+    waitingOnly, atPriceOnly,
     count, total: count, page, pages, limit, returned: deals.length,
     lastScanAt: db.lastScanAt, lastScanSource: db.lastScanSource,
     categories, deals };
