@@ -352,6 +352,135 @@ async function putPref(fsn, patch) {
   if (!r.ok) { toast(data.error || 'Could not save'); return false; }
   return true;
 }
+
+// ---- Expected-price modal (themed replacement for window.prompt) ----
+let expectedTarget = null; // {fsn, price, returnFocus}
+function expectedError(msg) {
+  const el = $('#expectedError');
+  el.textContent = msg || '';
+  el.hidden = !msg;
+  $('#expectedInput').setAttribute('aria-invalid', String(!!msg));
+}
+function syncExpectedChips() {
+  const v = Number($('#expectedInput').value);
+  document.querySelectorAll('#expectedChips .modalchip').forEach(c =>
+    c.setAttribute('aria-pressed',
+      String($('#expectedInput').value !== '' && Number(c.dataset.value) === v)));
+  const hint = $('#expectedHint'), price = expectedTarget?.price;
+  if ($('#expectedInput').value === '' || !Number.isFinite(v)) hint.textContent = '';
+  else if (v === 0) hint.textContent = '🚫 Not worth buying at all';
+  else if (price > 0) {
+    const pct = Math.round(Math.abs(price - v) / price * 100);
+    hint.textContent = v === price ? 'Same as the current price'
+      : `${inr(Math.abs(price - v))} (${pct}%) ${v < price ? 'below' : 'above'} the current price`;
+  } else hint.textContent = '';
+}
+function setExpectedInput(value) {
+  $('#expectedInput').value = value;
+  expectedError('');
+  syncExpectedChips();
+  $('#expectedInput').focus();
+  $('#expectedInput').select();
+}
+function closeExpectedModal() {
+  $('#expectedBackdrop').hidden = true;
+  document.body.style.overflow = '';
+  expectedTarget?.returnFocus?.focus?.();
+  expectedTarget = null;
+}
+function openExpectedModal(p, returnFocus) {
+  if (!p) return;
+  const admin = isAdmin();
+  // Prefill: your own expected price, else the admin suggestion as a
+  // starting point (saving then sets your own). 0 = not worth it.
+  const own = p.userExpectedPrice != null
+    ? (p.notWorth ? 0 : p.userExpectedPrice) : null;
+  const suggested = p.adminSuggestedPrice != null
+    ? (p.adminNotWorth ? 0 : p.adminSuggestedPrice) : null;
+  expectedTarget = { fsn: p.fsn, price: p.price, returnFocus };
+  $('#expectedTag').textContent = admin
+    ? '👑 Admin suggested price' : '🎯 Your expected price';
+  $('#expectedTag').classList.toggle('admin', admin);
+  $('#expectedTitle').textContent =
+    displayName(p) + (p.qty ? ` · ${p.qty}` : '');
+  $('#expectedMeta').innerHTML = `Now <strong class="modalprice">${inr(p.price)}</strong>` +
+    (p.expectedPrice != null ? ` · usually ${inr(p.expectedPrice)}` : '') +
+    (p.historyMin != null ? ` · lowest ${inr(p.historyMin)}` : '');
+  $('#expectedLabel').textContent = admin
+    ? 'Admin suggested price (₹)' : 'Your expected price (₹)';
+  $('#expectedNote').textContent = admin
+    ? 'As admin, this is also shown to others as “Admin suggested”. ' +
+      'It does not move items into their Waiting section. ' +
+      'Minimum ₹1, or 0 if not worth buying at all.'
+    : suggested != null && own == null
+      ? `Admin suggested: ${suggested === 0 ? '🚫 not worth it' : inr(suggested)}. ` +
+        'Saving sets your own expected price. Minimum ₹1, or 0 if not worth it.'
+      : 'Minimum ₹1, or 0 if it is not worth buying at all. ' +
+        'Above your price, the item waits in 🎯 Waiting for your price.';
+  const chips = [5, 10, 20].map(pct => {
+    const v = Math.max(1, Math.round(p.price * (100 - pct) / 100));
+    return `<button type="button" class="modalchip" data-value="${v}"
+      aria-pressed="false">-${pct}% ${inr(v)}</button>`;
+  }).join('') +
+    '<button type="button" class="modalchip notworth" data-value="0" ' +
+    'aria-pressed="false">🚫 Not worth</button>';
+  $('#expectedChips').innerHTML = chips;
+  document.querySelectorAll('#expectedChips .modalchip').forEach(c =>
+    c.onclick = () => setExpectedInput(c.dataset.value));
+  const clear = $('#expectedClear');
+  clear.hidden = own == null;
+  clear.textContent = admin ? 'Clear suggested price' : 'Clear expected price';
+  $('#expectedBackdrop').hidden = false;
+  document.body.style.overflow = 'hidden';
+  setExpectedInput(own ?? suggested ?? '');
+}
+$('#expectedCancel').onclick = closeExpectedModal;
+$('#expectedBackdrop').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeExpectedModal(); // backdrop only
+});
+document.addEventListener('keydown', e => {
+  if (!expectedTarget) return;
+  if (e.key === 'Escape') return closeExpectedModal();
+  if (e.key !== 'Tab') return;
+  // Keep Tab focus inside the dialog.
+  const els = [...document.querySelectorAll(
+    '#expectedBackdrop button:not([hidden]), #expectedBackdrop input')];
+  const first = els[0], last = els[els.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault(); last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault(); first.focus();
+  }
+});
+$('#expectedInput').addEventListener('input', () => {
+  expectedError(''); syncExpectedChips();
+});
+async function saveExpected(value) {
+  const save = $('#expectedSave');
+  save.disabled = true; save.textContent = 'Saving…';
+  try {
+    if (!await putPref(expectedTarget.fsn, { expectedPrice: value })) return;
+    toast(value === null
+      ? (isAdmin() ? 'Suggested price cleared' : 'Expected price cleared')
+      : value === 0 ? '🚫 Marked not worth it (₹1)'
+      : `${isAdmin() ? 'Admin suggested' : 'Expected'} price set: ${inr(Math.max(1, value))}`);
+    closeExpectedModal();
+    loadDeals();
+  } finally {
+    save.disabled = false; save.textContent = 'Save';
+  }
+}
+$('#expectedForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!expectedTarget) return;
+  const raw = $('#expectedInput').value.trim();
+  const value = Number(raw);
+  if (raw === '' || !Number.isFinite(value) || value < 0 ||
+      (value > 0 && value < 1))
+    return expectedError('Enter ₹1 or more, or 0 if not worth buying at all.');
+  saveExpected(value);
+});
+$('#expectedClear').onclick = () => expectedTarget && saveExpected(null);
 document.addEventListener('click', async (e) => {
   const track = e.target.closest('.trackBtn');
   const uninterest = e.target.closest('.uninterestBtn');
@@ -375,23 +504,7 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
-  const current = p?.expectedSource === 'own' ? p.userExpectedPrice : '';
-  const input = prompt(
-    `Your expected price for ${displayName(p || {})} (now ${inr(p?.price)}).\n` +
-    'Minimum ₹1. Enter 0 if it is not worth buying at all. ' +
-    'Leave blank to clear.' +
-    (me.role === 'admin' ? '\nAs admin, this is also shown to others as "Admin suggested" (it does not move items into their Waiting section).' : ''),
-    current);
-  if (input === null) return;
-  const value = input.trim() === '' ? null : Number(input);
-  if (value !== null && (!Number.isFinite(value) || value < 0))
-    return toast('Enter a price of 0 or more');
-  if (await putPref(fsn, { expectedPrice: value })) {
-    toast(value === null ? 'Expected price cleared'
-      : value === 0 ? '🚫 Marked not worth it (₹1)'
-      : `Expected price set: ${inr(Math.max(1, value))}`);
-    loadDeals();
-  }
+  openExpectedModal(p, edit);
 });
 
 async function loadPortals() {

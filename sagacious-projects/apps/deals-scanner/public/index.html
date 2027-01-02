@@ -78,7 +78,38 @@
     <pre id="logBox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.6</footer>
+
+<!-- Expected-price modal (replaces window.prompt): themed dialog with
+     quick % chips; app.js fills product/prices and handles save/clear. -->
+<div class="modalbackdrop" id="expectedBackdrop" hidden>
+  <div class="modalcard" role="dialog" aria-modal="true"
+    aria-labelledby="expectedTitle" aria-describedby="expectedMeta expectedNote">
+    <span class="modaltag" id="expectedTag">🎯 Your expected price</span>
+    <h2 class="modaltitle" id="expectedTitle"></h2>
+    <p class="modalmeta" id="expectedMeta"></p>
+    <form id="expectedForm" novalidate>
+      <label class="modallabel" for="expectedInput" id="expectedLabel">Expected price</label>
+      <div class="modalinputwrap">
+        <span aria-hidden="true">₹</span>
+        <input id="expectedInput" type="number" min="0" step="any"
+          inputmode="decimal" autocomplete="off"
+          aria-describedby="expectedHint expectedError">
+      </div>
+      <div class="modalchips" id="expectedChips" role="group"
+        aria-label="Quick expected prices"></div>
+      <p class="modalhint" id="expectedHint"></p>
+      <p class="modalnote" id="expectedNote"></p>
+      <p class="modalerror" id="expectedError" role="alert" hidden></p>
+      <div class="modalbtns">
+        <button type="button" class="modalcancel" id="expectedCancel">Cancel</button>
+        <button type="submit" class="modalsave" id="expectedSave">Save</button>
+      </div>
+      <button type="button" class="modalclear" id="expectedClear" hidden>Clear expected price</button>
+    </form>
+  </div>
+</div>
+
+<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.7</footer>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

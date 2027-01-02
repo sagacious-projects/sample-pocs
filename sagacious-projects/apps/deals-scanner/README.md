@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v1.6**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v1.7**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -85,9 +85,18 @@ threshold/expected are `null` until points accumulate.
 ## Expected prices, tracking & uninterested (login)
 
 Some items are not worth it even at a deep "% off", so a signed-in user
-can persist their own **expected price** per item (✏️). Minimum is ₹1:
+can persist their own **expected price** per item (✏️, opens a themed
+modal — amber "🎯 Your expected price" tag, product, now/usually/lowest
+prices, ₹ input prefilled with their own price or, failing that, the
+admin suggestion as a starting point, quick **-5% / -10% / -20%** chips
+off the current price plus a **🚫 Not worth** chip, Cancel/Save, a Clear
+link when a value is set, Esc/backdrop to close, focus trapped in the
+dialog and returned to the ✏️ button; for the admin the tag/note read
+"👑 Admin suggested price" and explain it is shown to others without
+moving items into their Waiting section). Minimum is ₹1:
 entering **0** means "not worth it" and is stored as `expectedPrice: 1`
-with `notWorth: true` (shown as 🚫). Clearing the value removes it.
+with `notWorth: true` (shown as 🚫); values between 0 and ₹1, blank and
+negative values are rejected inline in the modal. Clearing removes it.
 Each row shows the user's own expected price and the difference vs
 current price (₹ and %, green when current ≤ expected). If the user
 has not set one but the admin has, the row instead shows a separate
