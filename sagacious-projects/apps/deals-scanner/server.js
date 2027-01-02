@@ -2,15 +2,16 @@
 // Scans grocery portals (FirstClub first) for genuine deals: price history
 // is stored so a "discount" can be judged against what the item usually
 // costs, not just its (often inflated) MRP. Browsing is public; Google
-// sign-in unlocks per-user expected prices and tracked items (admin's
-// expected prices act as labelled defaults for everyone else). JSON API is
+// sign-in unlocks per-user expected prices, tracked items and
+// uninterested items (admin's expected prices act as labelled defaults
+// for everyone else). JSON API is
 // designed for an AI assistant to filter per-user; logs are exposed in the
 // UI and via API so analysis needs no server access.
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v0.7' });
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v0.8' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -59,7 +60,7 @@ function ensureShape() {
   db.logs ||= [];      // [{t,level,msg}] ring buffer
   db.users ||= [];     // [{id,sub,name,email,role,createdAt}]
   db.sessions ||= {};  // token -> userId
-  db.prefs ||= {};     // userId -> fsn -> {expectedPrice,notWorth,tracked,updatedAt}
+  db.prefs ||= {};     // userId -> fsn -> {expectedPrice,notWorth,tracked,uninterested,updatedAt}
   db.adminDefaults ||= {}; // fsn -> {expectedPrice,notWorth,updatedAt} (admin-set)
   db.lastScanAt ||= null;
   db.lastScanSource ||= null;
@@ -274,7 +275,7 @@ function normaliseExpected(v) {
 function setPref(user, fsn, patch) {
   if (!db.products[fsn]) throw new Error('Product not found: ' + fsn);
   const mine = db.prefs[user.id] ||= {};
-  const cur = mine[fsn] || { expectedPrice: null, notWorth: false, tracked: false };
+  const cur = mine[fsn] || { expectedPrice: null, notWorth: false, tracked: false, uninterested: false };
   if ('expectedPrice' in patch || 'notWorth' in patch) {
     const norm = normaliseExpected(
       patch.notWorth === true ? 0 : patch.expectedPrice);
@@ -287,15 +288,18 @@ function setPref(user, fsn, patch) {
     }
   }
   if ('tracked' in patch) cur.tracked = !!patch.tracked;
+  // Personal only: unlike expected prices, an admin's uninterested flag
+  // is never copied to adminDefaults or shown to / hidden for others.
+  if ('uninterested' in patch) cur.uninterested = !!patch.uninterested;
   cur.updatedAt = new Date().toISOString();
   mine[fsn] = cur;
   const p = db.products[fsn];
   log('info', `pref: ${user.email} (${user.role}) ${p.brand} ${p.name} [${fsn}] ` +
-    `expected=${cur.expectedPrice ?? '-'}${cur.notWorth ? ' (not worth)' : ''} tracked=${cur.tracked}`);
+    `expected=${cur.expectedPrice ?? '-'}${cur.notWorth ? ' (not worth)' : ''} tracked=${cur.tracked} uninterested=${!!cur.uninterested}`);
   save();
   return cur;
 }
-// Attach the viewer's expected price / tracked flag to an analysed deal.
+// Attach the viewer's expected price / tracked / uninterested flags.
 // Own value wins; otherwise the admin default is shown, labelled as such.
 function withPrefs(deal, user) {
   const own = user ? db.prefs[user.id]?.[deal.fsn] : null;
@@ -309,6 +313,7 @@ function withPrefs(deal, user) {
     expectedSource: src,
     notWorth: !!exp?.notWorth,
     tracked: !!own?.tracked,
+    uninterested: !!own?.uninterested,
     diffFromExpected: diff,
     diffFromExpectedPct: exp && !exp.notWorth ? r2(diff / exp.expectedPrice * 100) : null,
     atOrBelowExpected: exp ? deal.price <= exp.expectedPrice : null };
@@ -361,10 +366,15 @@ function dealsQuery(url, user = null) {
   const sort = url.searchParams.get('sort') || 'off';
   const trackedOnly = ['1', 'true'].includes(url.searchParams.get('tracked') || '') ||
     ['1', 'true'].includes(url.searchParams.get('trackedOnly') || '');
+  // Uninterested items are hidden from every list unless explicitly shown
+  // (so the user can view and undo them); signed-out users have none.
+  const showUninterested =
+    ['1', 'true'].includes(url.searchParams.get('showUninterested') || '');
   let rows = Object.values(db.products)
     .filter(p => p.portal === portal && p.stock !== false)
     .map(p => withPrefs(analyse(p), user))
-    .filter(p => (!trackedOnly || p.tracked) && p.off >= minOff
+    .filter(p => (showUninterested || !p.uninterested)
+      && (!trackedOnly || p.tracked) && p.off >= minOff
       && (!category || p.cat.toLowerCase() === category)
       && (!verdict || p.verdict === verdict)
       && (!q || `${p.brand} ${p.name} ${p.cat}`.toLowerCase().includes(q)));
@@ -374,7 +384,7 @@ function dealsQuery(url, user = null) {
     : (a, b) => b.off - a.off);
   const categories = [...new Set(Object.values(db.products)
     .filter(p => p.portal === portal).map(p => p.cat))].sort();
-  return { portal, user: publicUser(user), trackedOnly,
+  return { portal, user: publicUser(user), trackedOnly, showUninterested,
     count: rows.length, returned: Math.min(rows.length, limit),
     lastScanAt: db.lastScanAt, lastScanSource: db.lastScanSource,
     categories, deals: rows.slice(0, limit) };
@@ -441,7 +451,7 @@ async function handle(req, res, basePath = '') {
             out[fsn] = setPref(user, fsn, patch || {});
           return send(res, 200, { prefs: out });
         }
-        return send(res, 400, { error: 'Expected {fsn, expectedPrice?, tracked?}' });
+        return send(res, 400, { error: 'Expected {fsn, expectedPrice?, tracked?, uninterested?}' });
       }
       if (parts[1] === 'portals' && req.method === 'GET')
         return send(res, 200, { portals: PORTALS, lastScanAt: db.lastScanAt,

@@ -1,6 +1,6 @@
 // Deals Scanner frontend — prefix-aware (works standalone and under the
 // gateway at /deals-scanner/). Browsing is public; Google sign-in unlocks
-// per-user expected prices and ⭐ tracking.
+// per-user expected prices, ⭐ tracking and 👎 uninterested items.
 const BASE = location.pathname.replace(/\/(index\.html)?$/, '');
 const api = p => fetch(BASE + p).then(r => r.json());
 const $ = s => document.querySelector(s);
@@ -137,7 +137,7 @@ $('#logout').onclick = async () => {
   location.href = BASE + '/?fresh=' + Date.now();
 };
 function needLogin() {
-  toast('Sign in with Google to track items and set expected prices');
+  toast('Sign in with Google to track items, hide uninterested ones and set expected prices');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -157,7 +157,7 @@ function expectedLine(p) {
 function row(p) {
   byFsn.set(p.fsn, p);
   const [label, cls] = VERDICT[p.verdict] || VERDICT.ok;
-  return `<div class="deal">
+  return `<div class="deal${p.uninterested ? ' uninterested' : ''}">
     <div class="dealmain">
       <div class="dname">${esc(p.brand)} ${esc(p.name)} <span class="qty">${esc(p.qty)}</span></div>
       <div class="dcat">${esc(p.cat)} · history: ${p.historyPoints} pts` +
@@ -172,8 +172,12 @@ function row(p) {
       (p.thresholdPrice != null
         ? `<div class="thresh">buy ≤ ${inr(p.thresholdPrice)}</div>` : '') +
     `<div class="dactions">
-       <button type="button" class="iconbtn trackBtn" data-fsn="${esc(p.fsn)}"
-         title="${p.tracked ? 'Stop tracking' : 'Track this item'}">${p.tracked ? '⭐' : '☆'}</button>
+       <button type="button" class="iconbtn trackBtn${p.tracked ? ' is-tracked' : ''}"
+         data-fsn="${esc(p.fsn)}" aria-pressed="${!!p.tracked}"
+         title="${p.tracked ? 'Stop tracking' : 'Track this item'}">★</button>
+       <button type="button" class="iconbtn uninterestBtn${p.uninterested ? ' is-uninterested' : ''}"
+         data-fsn="${esc(p.fsn)}" aria-pressed="${!!p.uninterested}"
+         title="${p.uninterested ? 'Remove from uninterested' : 'Not interested — hide this item'}">👎</button>
        <button type="button" class="iconbtn editBtn" data-fsn="${esc(p.fsn)}"
          title="Set your expected price">✏️</button>
      </div></div></div>`;
@@ -184,10 +188,12 @@ async function loadDeals() {
     portal, category: $('#category').value, minOff: $('#band').value,
     verdict: $('#verdict').value, q: $('#q').value.trim(), limit: 300,
     tracked: $('#trackedOnly').checked ? '1' : '',
+    showUninterested: $('#showUninterested').checked ? '1' : '',
   });
   const [d, tracked] = await Promise.all([
     api('/api/deals?' + params),
-    me ? api(`/api/deals?portal=${portal}&tracked=1&limit=300`) : Promise.resolve(null),
+    me ? api(`/api/deals?portal=${portal}&tracked=1&limit=300` +
+      ($('#showUninterested').checked ? '&showUninterested=1' : '')) : Promise.resolve(null),
   ]);
   const cat = $('#category'), keep = cat.value;
   cat.innerHTML = '<option value="">All categories</option>' +
@@ -197,7 +203,7 @@ async function loadDeals() {
     (d.lastScanSource ? ` (${d.lastScanSource})` : '');
   $('#tracked').innerHTML = tracked?.deals.length
     ? `<h2>⭐ Tracked (${tracked.count})</h2>` + tracked.deals.map(row).join('')
-    : me ? '<h2>⭐ Tracked</h2><p class="empty">Nothing tracked yet — tap ☆ on any item.</p>' : '';
+    : me ? '<h2>⭐ Tracked</h2><p class="empty">Nothing tracked yet — tap ★ on any item.</p>' : '';
   const steals = d.deals.filter(p => p.verdict === 'steal');
   $('#steals').innerHTML = steals.length
     ? `<h2>🔥 Steal deals (${steals.length})</h2>` + steals.map(row).join('') : '';
@@ -217,14 +223,23 @@ async function putPref(fsn, patch) {
 }
 document.addEventListener('click', async (e) => {
   const track = e.target.closest('.trackBtn');
+  const uninterest = e.target.closest('.uninterestBtn');
   const edit = e.target.closest('.editBtn');
-  if (!track && !edit) return;
+  if (!track && !uninterest && !edit) return;
   if (!me) return needLogin();
-  const fsn = (track || edit).dataset.fsn;
+  const fsn = (track || uninterest || edit).dataset.fsn;
   const p = byFsn.get(fsn);
   if (track) {
     if (await putPref(fsn, { tracked: !p?.tracked })) {
       toast(p?.tracked ? 'Removed from tracked' : '⭐ Tracking');
+      loadDeals();
+    }
+    return;
+  }
+  if (uninterest) {
+    if (await putPref(fsn, { uninterested: !p?.uninterested })) {
+      toast(p?.uninterested ? 'Removed from uninterested'
+        : '👎 Hidden — tick “Show uninterested” to undo');
       loadDeals();
     }
     return;
@@ -266,7 +281,7 @@ async function loadLogs() {
 }
 
 let timer;
-['#q', '#category', '#band', '#verdict', '#trackedOnly'].forEach(s =>
+['#q', '#category', '#band', '#verdict', '#trackedOnly', '#showUninterested'].forEach(s =>
   $(s).addEventListener('input', () => {
     clearTimeout(timer); timer = setTimeout(loadDeals, 250);
   }));

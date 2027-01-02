@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v0.2**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v0.8**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -11,7 +11,7 @@ Runs under the Sagacious Projects gateway at **`/deals-scanner/`**
 (https://sagacious-projects.onrender.com/deals-scanner/) and standalone.
 **Browsing is public** — anyone can view deals, logs and the JSON API.
 Google sign-in (same gateway OAuth client/origin as Trading Analyst)
-unlocks per-user expected prices and ⭐ tracking.
+unlocks per-user expected prices, ⭐ tracking and 👎 uninterested items.
 
 ## Portals
 
@@ -51,8 +51,10 @@ State (Neon JSONB row `app_state_deals` on the gateway DB, local
 - `logs`: ring buffer (300) of scan/ingest/API/pref events.
 - `users` / `sessions`: Google sign-ins; role is derived from the email
   (`nithin.krishna.t@gmail.com` = `admin`, everyone else `user`).
-- `prefs`: `userId -> fsn -> {expectedPrice, notWorth, tracked, updatedAt}`
-  — each user's own expected price / tracked flag, only for their account.
+- `prefs`: `userId -> fsn -> {expectedPrice, notWorth, tracked, uninterested, updatedAt}`
+  — each user's own expected price / tracked / uninterested flags, only
+  for their account (uninterested is personal: an admin's flag never
+  hides items for anyone else).
 - `adminDefaults`: `fsn -> {expectedPrice, notWorth, updatedAt}` — when the
   admin sets an expected price it also becomes the default shown to users
   who have not set their own (labelled "Admin expected (default)").
@@ -73,7 +75,7 @@ Per product, `analyse()` computes from history:
 With no history yet, verdict falls back to discount (≥50% = `good`) and
 threshold/expected are `null` until points accumulate.
 
-## Expected prices & tracking (login)
+## Expected prices, tracking & uninterested (login)
 
 Some items are not worth it even at a deep "% off", so a signed-in user
 can persist their own **expected price** per item (✏️). Minimum is ₹1:
@@ -81,9 +83,13 @@ entering **0** means "not worth it" and is stored as `expectedPrice: 1`
 with `notWorth: true` (shown as 🚫). Clearing the value removes it.
 Each row shows the expected price and the difference vs current price
 (₹ and %, green when current ≤ expected). A user's own value always
-wins; otherwise the admin default is shown, labelled. ☆/⭐ toggles
-tracking; tracked items get a **⭐ Tracked** section on top and a
-"Tracked only" filter. Pref changes are logged (UI + `/api/logs`).
+wins; otherwise the admin default is shown, labelled. ★ toggles
+tracking (grey = untracked, gold = tracked); tracked items get a
+**⭐ Tracked** section on top and a "Tracked only" filter. 👎 marks an
+item **uninterested**: it is hidden from the deals, steal-deals and
+tracked lists for that user only, until they tick **"Show
+uninterested"** to view it (dimmed, 👎 highlighted) and undo. Pref
+changes are logged (UI + `/api/logs`).
 
 ## JSON API (for the AI assistant)
 
@@ -98,9 +104,9 @@ scraping the UI. Base path is `/deals-scanner` on the gateway, empty standalone.
 | `POST /api/auth/google` | `{credential}` Google ID token → session cookie (`deals_session`, path-scoped) |
 | `POST /api/auth/logout` | Clear session |
 | `GET /api/prefs` | Login required: `{user, prefs, adminDefaults}` |
-| `PUT /api/prefs` | Login required: `{fsn, expectedPrice?, tracked?}` (0 = not worth → ₹1; `null` clears) or bulk `{prefs:{fsn:{...}}}` |
+| `PUT /api/prefs` | Login required: `{fsn, expectedPrice?, tracked?, uninterested?}` (0 = not worth → ₹1; `null` clears) or bulk `{prefs:{fsn:{...}}}` |
 | `GET /api/portals` | Portals + enabled flags, product count, last scan |
-| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&limit=&sort=off\|verdict&tracked=1` | Deals with verdict/threshold/history stats + category list; each deal also carries `userExpectedPrice`, `expectedSource` (`own`/`admin`/`null`), `notWorth`, `tracked`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (admin defaults included even when signed out) |
+| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&limit=&sort=off\|verdict&tracked=1&showUninterested=1` | Deals with verdict/threshold/history stats + category list; the viewer's uninterested items are excluded unless `showUninterested=1`; each deal also carries `userExpectedPrice`, `expectedSource` (`own`/`admin`/`null`), `notWorth`, `tracked`, `uninterested`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (admin defaults included even when signed out) |
 | `GET /api/products/:fsn` | One product (analysed, with prefs fields) + full price history |
 | `GET /api/logs?limit=` | Recent logs, newest first |
 | `POST /api/scan` | Trigger a FirstClub scan now |
@@ -115,10 +121,11 @@ see what scans/ingests did.
 
 Sign-in/out + role badge in the header, portal selector (disabled portals
 greyed out), search, category filter, discount bands (30/50/60/70%+),
-verdict filter, ⭐ Tracked-only filter, **⭐ Tracked** section on top
-(signed-in), **🔥 Steal deals** section, product rows with price/MRP/% off,
-verdict badge, "buy ≤ threshold", usual/lowest prices, expected price +
-difference, ☆/⭐ track and ✏️ expected-price buttons, and the logs panel.
+verdict filter, ⭐ Tracked-only and 👎 Show-uninterested filters,
+**⭐ Tracked** section on top (signed-in), **🔥 Steal deals** section,
+product rows with price/MRP/% off, verdict badge, "buy ≤ threshold",
+usual/lowest prices, expected price + difference, ★ track (grey/gold),
+👎 uninterested and ✏️ expected-price buttons, and the logs panel.
 Minimal theme matching the other POCs; footer shows version.
 
 ## Env

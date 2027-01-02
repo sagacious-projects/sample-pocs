@@ -123,3 +123,8 @@
       5k errors/month free), Axiom (log search, 30-day retention),
       Better Stack (status page), New Relic. OpenTelemetry naming so
       switching stays easy.
+- [ ] **MCP server for every app** (added 2027-01-02): expose each
+      app's data/actions as MCP tools (Collecting Forms, Trading
+      Analyst, Deals Scanner, Donor Connect + future apps) so AI
+      assistants can query/act; auth + per-user scoping, read-only
+      first, writes only with explicit user approval.

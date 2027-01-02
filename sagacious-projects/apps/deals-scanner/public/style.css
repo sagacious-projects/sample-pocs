@@ -58,7 +58,14 @@ h2{font-size:19px;margin:24px 0 10px}
 .expected.bad{color:#b91c1c}
 .dactions{margin-top:6px;display:flex;gap:4px;justify-content:flex-end}
 .iconbtn{background:#fff;border:1px solid #e8e8ec;border-radius:999px;width:34px;height:34px;
-  padding:0;font-size:16px;line-height:1}
+  padding:0;font-size:16px;line-height:1;color:#333}
+/* ★ is a text glyph: without an explicit colour it inherited the white
+   button text and rendered invisible. Grey = untracked, gold = tracked. */
+.trackBtn{font-size:22px;color:#9ca3af}
+.trackBtn.is-tracked{color:#f59e0b;background:#fffbeb;border-color:#fde68a}
+.uninterestBtn{filter:grayscale(1);opacity:.55}
+.uninterestBtn.is-uninterested{filter:none;opacity:1;background:#fee2e2;border-color:#fecaca}
+.deal.uninterested{opacity:.65}
 
 .google-fallback{background:#fff;color:#1f1f1f;border:1px solid #dadce0;
   padding:8px 16px;font-size:14px;font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.08)}
