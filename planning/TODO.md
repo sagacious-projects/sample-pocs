@@ -128,3 +128,5 @@
       Analyst, Deals Scanner, Donor Connect + future apps) so AI
       assistants can query/act; auth + per-user scoping, read-only
       first, writes only with explicit user approval.
+- Thumbnails for Deals Scanner: considered 2027-01-02, decided NOT to
+  include (scan data has no image URL; hotlink/cache not worth it).
