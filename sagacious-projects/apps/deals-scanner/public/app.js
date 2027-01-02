@@ -14,6 +14,8 @@ const VERDICT = {
 };
 let portal = 'firstclub';
 let me = null;
+const PAGE_SIZE = 100;
+let page = 1;
 const byFsn = new Map(); // fsn -> deal (for track/edit actions)
 
 function toast(msg) {
@@ -152,7 +154,9 @@ function expectedLine(p) {
   const rel = d === 0 ? 'exactly at your expected price'
     : d < 0 ? `${inr(-d)} (${pct}%) below expected`
     : `${inr(d)} (${pct}%) above expected`;
-  return `<div class="expected ${cls}">${who}: <strong>${inr(p.userExpectedPrice)}</strong> · ${rel}</div>`;
+  const bar = p.atOrBelowExpected ? '' :
+    `<div class="waitbar"><div style="width:${Math.min(100, Math.round(p.userExpectedPrice / p.price * 100))}%"></div></div>`;
+  return `<div class="expected ${cls}">${who}: <strong>${inr(p.userExpectedPrice)}</strong> · ${rel}</div>${bar}`;
 }
 function row(p) {
   byFsn.set(p.fsn, p);
@@ -183,18 +187,50 @@ function row(p) {
      </div></div></div>`;
 }
 
-async function loadDeals() {
-  const params = new URLSearchParams({
+// Compact pager: Prev/Next + 1 … window around current … last.
+function pagerHtml(d) {
+  if (!d || d.pages <= 1) return '';
+  const nums = [...new Set([1, d.page - 2, d.page - 1, d.page,
+    d.page + 1, d.page + 2, d.pages])]
+    .filter(n => n >= 1 && n <= d.pages).sort((a, b) => a - b);
+  let last = 0, out = '';
+  for (const n of nums) {
+    if (n - last > 1) out += '<span class="pagegap">…</span>';
+    out += `<button type="button" class="pagebtn${n === d.page ? ' active' : ''}"
+      data-page="${n}" ${n === d.page ? 'aria-current="page"' : ''}>${n}</button>`;
+    last = n;
+  }
+  return `<button type="button" class="pagebtn" data-page="${d.page - 1}"
+      ${d.page <= 1 ? 'disabled' : ''}>‹ Prev</button>${out}
+    <button type="button" class="pagebtn" data-page="${d.page + 1}"
+      ${d.page >= d.pages ? 'disabled' : ''}>Next ›</button>
+    <span class="pageinfo">Page ${d.page} of ${d.pages}</span>`;
+}
+
+async function loadDeals(scrollToDeals = false) {
+  const filters = {
     portal, category: $('#category').value, minOff: $('#band').value,
-    verdict: $('#verdict').value, q: $('#q').value.trim(), limit: 300,
+    q: $('#q').value.trim(),
     tracked: $('#trackedOnly').checked ? '1' : '',
     showUninterested: $('#showUninterested').checked ? '1' : '',
-  });
-  const [d, tracked] = await Promise.all([
+  };
+  const params = new URLSearchParams({ ...filters,
+    verdict: $('#verdict').value, limit: PAGE_SIZE, page });
+  // Steals get their own small query (top 20) so the section does not
+  // depend on which deals page is showing; count is the true total.
+  const stealParams = new URLSearchParams({ ...filters,
+    verdict: 'steal', limit: 20, page: 1 });
+  const [d, stealsRes, tracked, waiting] = await Promise.all([
     api('/api/deals?' + params),
-    me ? api(`/api/deals?portal=${portal}&tracked=1&limit=300` +
+    $('#verdict').value && $('#verdict').value !== 'steal'
+      ? Promise.resolve(null) : api('/api/deals?' + stealParams),
+    me ? api(`/api/deals?portal=${portal}&tracked=1&includeWaiting=1&limit=${PAGE_SIZE}` +
+      ($('#showUninterested').checked ? '&showUninterested=1' : '')) : Promise.resolve(null),
+    // Waiting-for-price section: own query, closest to target first.
+    me ? api(`/api/deals?portal=${portal}&waiting=1&limit=${PAGE_SIZE}` +
       ($('#showUninterested').checked ? '&showUninterested=1' : '')) : Promise.resolve(null),
   ]);
+  page = d.page; // server clamps out-of-range pages
   const cat = $('#category'), keep = cat.value;
   cat.innerHTML = '<option value="">All categories</option>' +
     d.categories.map(c => `<option${c === keep ? ' selected' : ''}>${esc(c)}</option>`).join('');
@@ -204,14 +240,36 @@ async function loadDeals() {
   $('#tracked').innerHTML = tracked?.deals.length
     ? `<h2>⭐ Tracked (${tracked.count})</h2>` + tracked.deals.map(row).join('')
     : me ? '<h2>⭐ Tracked</h2><p class="empty">Nothing tracked yet — tap ★ on any item.</p>' : '';
-  const steals = d.deals.filter(p => p.verdict === 'steal');
+  $('#waiting').innerHTML = waiting?.deals.length
+    ? `<h2>🎯 Waiting for your price (${waiting.count}` +
+      (waiting.returned < waiting.count ? `, showing ${waiting.returned}` : '') +
+      ')</h2><p class="empty">Above your expected price — they move into Deals once the price drops to it.</p>' +
+      waiting.deals.map(row).join('')
+    : '';
+  const steals = stealsRes?.deals || [];
   $('#steals').innerHTML = steals.length
-    ? `<h2>🔥 Steal deals (${steals.length})</h2>` + steals.map(row).join('') : '';
+    ? `<h2>🔥 Steal deals (${stealsRes.count}` +
+      (stealsRes.returned < stealsRes.count ? `, showing ${stealsRes.returned}` : '') +
+      ')</h2>' + steals.map(row).join('') : '';
+  const from = d.count ? (d.page - 1) * d.limit + 1 : 0;
+  const to = (d.page - 1) * d.limit + d.returned;
   $('#deals').innerHTML = d.deals.length
-    ? `<h2>Deals (${d.count}${d.returned < d.count ? `, showing ${d.returned}` : ''})</h2>` +
+    ? `<h2>Deals (${d.count}, showing ${from}–${to})</h2>` +
       d.deals.map(row).join('')
     : '<p class="empty">No deals match. Try a wider filter, or run a scan.</p>';
+  $('#pagerTop').innerHTML = pagerHtml(d);
+  $('#pagerBottom').innerHTML = pagerHtml(d);
+  if (scrollToDeals)
+    $('#deals').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.pagebtn');
+  if (!b || b.disabled) return;
+  const next = Number(b.dataset.page);
+  if (!next || next === page) return;
+  page = next;
+  loadDeals(true);
+});
 
 async function putPref(fsn, patch) {
   const r = await fetch(BASE + '/api/prefs', { method: 'PUT',
@@ -270,7 +328,7 @@ async function loadPortals() {
       ${p.enabled ? '' : 'disabled'} data-portal="${p.id}">${esc(p.name)}` +
       (p.enabled ? '' : ' <small>coming soon</small>') + '</button>').join('');
   document.querySelectorAll('.portal:not([disabled])').forEach(b =>
-    b.onclick = () => { portal = b.dataset.portal; loadPortals(); loadDeals(); });
+    b.onclick = () => { portal = b.dataset.portal; page = 1; loadPortals(); loadDeals(); });
 }
 
 async function loadLogs() {
@@ -283,6 +341,7 @@ async function loadLogs() {
 let timer;
 ['#q', '#category', '#band', '#verdict', '#trackedOnly', '#showUninterested'].forEach(s =>
   $(s).addEventListener('input', () => {
+    page = 1; // any filter/search change starts again from page 1
     clearTimeout(timer); timer = setTimeout(loadDeals, 250);
   }));
 $('#logsBtn').onclick = loadLogs;

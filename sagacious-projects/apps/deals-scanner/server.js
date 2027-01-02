@@ -11,7 +11,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v0.8' });
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v0.9' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -362,7 +362,9 @@ function dealsQuery(url, user = null) {
   const minOff = Number(url.searchParams.get('minOff') || 0);
   const verdict = url.searchParams.get('verdict') || '';
   const q = (url.searchParams.get('q') || '').toLowerCase();
-  const limit = Math.min(Math.max(Number(url.searchParams.get('limit') || 200), 1), 2000);
+  // Pagination: 100 items/page max (landing page was one huge scroll).
+  const limit = Math.min(Math.max(Math.floor(Number(url.searchParams.get('limit') || 100)) || 100, 1), 100);
+  const pageParam = Math.floor(Number(url.searchParams.get('page') || 1)) || 1;
   const sort = url.searchParams.get('sort') || 'off';
   const trackedOnly = ['1', 'true'].includes(url.searchParams.get('tracked') || '') ||
     ['1', 'true'].includes(url.searchParams.get('trackedOnly') || '');
@@ -370,24 +372,44 @@ function dealsQuery(url, user = null) {
   // (so the user can view and undo them); signed-out users have none.
   const showUninterested =
     ['1', 'true'].includes(url.searchParams.get('showUninterested') || '');
+  // Waiting-for-price: signed-in user has an expected price (own or admin
+  // default, not notWorth) and current price is still above it. Such items
+  // are excluded from the main deals/steals lists and shown in their own
+  // section (waiting=1); at/below expected they stay in Deals. Signed-out
+  // browsing is unchanged. includeWaiting=1 opts out (tracked section).
+  const waitingOnly = ['1', 'true'].includes(url.searchParams.get('waiting') || '');
+  const includeWaiting =
+    ['1', 'true'].includes(url.searchParams.get('includeWaiting') || '');
+  const isWaiting = p => !!user && p.userExpectedPrice != null && !p.notWorth
+    && p.price > p.userExpectedPrice;
   let rows = Object.values(db.products)
     .filter(p => p.portal === portal && p.stock !== false)
     .map(p => withPrefs(analyse(p), user))
     .filter(p => (showUninterested || !p.uninterested)
+      && (waitingOnly ? isWaiting(p) : (includeWaiting || !isWaiting(p)))
       && (!trackedOnly || p.tracked) && p.off >= minOff
       && (!category || p.cat.toLowerCase() === category)
       && (!verdict || p.verdict === verdict)
       && (!q || `${p.brand} ${p.name} ${p.cat}`.toLowerCase().includes(q)));
   const rank = { steal: 0, good: 1, ok: 2, inflated: 3 };
-  rows.sort(sort === 'verdict'
+  rows.sort(waitingOnly
+    // Closest to target first (smallest % above expected).
+    ? (a, b) => a.diffFromExpectedPct - b.diffFromExpectedPct
+    : sort === 'verdict'
     ? (a, b) => rank[a.verdict] - rank[b.verdict] || b.off - a.off
     : (a, b) => b.off - a.off);
   const categories = [...new Set(Object.values(db.products)
     .filter(p => p.portal === portal).map(p => p.cat))].sort();
+  const count = rows.length;
+  const pages = Math.max(1, Math.ceil(count / limit));
+  // Clamp out-of-range pages (e.g. last item on a page was just hidden).
+  const page = Math.min(Math.max(pageParam, 1), pages);
+  const deals = rows.slice((page - 1) * limit, page * limit);
   return { portal, user: publicUser(user), trackedOnly, showUninterested,
-    count: rows.length, returned: Math.min(rows.length, limit),
+    waitingOnly,
+    count, total: count, page, pages, limit, returned: deals.length,
     lastScanAt: db.lastScanAt, lastScanSource: db.lastScanSource,
-    categories, deals: rows.slice(0, limit) };
+    categories, deals };
 }
 
 async function handle(req, res, basePath = '') {

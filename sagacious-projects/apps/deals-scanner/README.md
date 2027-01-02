@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v0.8**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v0.9**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -91,6 +91,15 @@ tracked lists for that user only, until they tick **"Show
 uninterested"** to view it (dimmed, 👎 highlighted) and undo. Pref
 changes are logged (UI + `/api/logs`).
 
+**Waiting for your price:** for a signed-in user, an item whose current
+price is still above their expected price (own or admin default, not
+not-worth) is excluded from the main Deals and Steal-deals lists and
+shown instead in a **🎯 Waiting for your price** section (below Tracked),
+sorted closest-to-target % first, with the expected/diff line and a
+progress bar. Once the price drops to/below the expected price it moves
+back into Deals. Signed-out browsing is unchanged; the Tracked section
+still shows tracked items even while waiting.
+
 ## JSON API (for the AI assistant)
 
 All responses are structured JSON so an assistant can filter per-user
@@ -106,7 +115,7 @@ scraping the UI. Base path is `/deals-scanner` on the gateway, empty standalone.
 | `GET /api/prefs` | Login required: `{user, prefs, adminDefaults}` |
 | `PUT /api/prefs` | Login required: `{fsn, expectedPrice?, tracked?, uninterested?}` (0 = not worth → ₹1; `null` clears) or bulk `{prefs:{fsn:{...}}}` |
 | `GET /api/portals` | Portals + enabled flags, product count, last scan |
-| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&limit=&sort=off\|verdict&tracked=1&showUninterested=1` | Deals with verdict/threshold/history stats + category list; the viewer's uninterested items are excluded unless `showUninterested=1`; each deal also carries `userExpectedPrice`, `expectedSource` (`own`/`admin`/`null`), `notWorth`, `tracked`, `uninterested`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (admin defaults included even when signed out) |
+| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&page=1&limit=100&sort=off\|verdict&tracked=1&showUninterested=1&waiting=1&includeWaiting=1` | Paginated deals (100/page max: `limit` default/max 100, `page` default 1, clamped to range; response carries `count`/`total`, `page`, `pages`, `limit`, `returned`) with verdict/threshold/history stats + category list; the viewer's uninterested items are excluded unless `showUninterested=1`; for a signed-in viewer, waiting-for-price items (above expected, not not-worth) are excluded unless `waiting=1` (only those, closest-to-target % first) or `includeWaiting=1`; each deal also carries `userExpectedPrice`, `expectedSource` (`own`/`admin`/`null`), `notWorth`, `tracked`, `uninterested`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (admin defaults included even when signed out) |
 | `GET /api/products/:fsn` | One product (analysed, with prefs fields) + full price history |
 | `GET /api/logs?limit=` | Recent logs, newest first |
 | `POST /api/scan` | Trigger a FirstClub scan now |
@@ -122,7 +131,12 @@ see what scans/ingests did.
 Sign-in/out + role badge in the header, portal selector (disabled portals
 greyed out), search, category filter, discount bands (30/50/60/70%+),
 verdict filter, ⭐ Tracked-only and 👎 Show-uninterested filters,
-**⭐ Tracked** section on top (signed-in), **🔥 Steal deals** section,
+**⭐ Tracked** section on top (signed-in), **🎯 Waiting for your price**
+section (signed-in, items above expected price), **🔥 Steal deals** section
+(own small query, top 20), deals **paginated 100/page** with compact
+Prev/Next + page-number pager above and below the list (resets to
+page 1 on any filter/search/portal change, scrolls to the top of the
+deals list on page change),
 product rows with price/MRP/% off, verdict badge, "buy ≤ threshold",
 usual/lowest prices, expected price + difference, ★ track (grey/gold),
 👎 uninterested and ✏️ expected-price buttons, and the logs panel.
