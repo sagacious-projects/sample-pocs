@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v2.2**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v2.3**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -320,3 +320,13 @@ state table). Bump gateway + this footer on deploy and verify live.
   closes it; successful sign-in closes it automatically. Toasts also
   got a longer default duration, a cleared prior timer, and
   safe-area-aware bottom positioning above modals.
+
+## v2.3 additions
+
+- **Animated dark/bright toggle**: the 🌙/☀️ icon rotates and scales
+  on toggle (glyph swaps mid-flip), gently spins/pulses once on page
+  load/refresh, and page background/colours cross-fade smoothly
+  (transitions scoped to a `.theme-animating` class held only during
+  the toggle, so first paint and other animations are unaffected).
+  `aria-pressed` + title track the mode. Fully disabled under
+  `prefers-reduced-motion` (instant swap).

@@ -685,14 +685,55 @@ function renderAlerts() {
 $('#bellBtn').onclick = () => {
   const el = $('#alertsPanel'); el.hidden = !el.hidden; renderAlerts();
 };
-$('#themeBtn').onclick = () => {
+// Dark/bright toggle (v2.3): icon rotates + scales on toggle (glyph
+// swaps mid-flip, while shrunk), gently spins/pulses once on page
+// load/refresh, and page colours cross-fade instead of snapping.
+// Colour transitions are scoped to .theme-animating (added only for
+// the toggle) so initial load and other animations are untouched.
+// prefers-reduced-motion: instant swap, no animation at all.
+const themeBtn = $('#themeBtn'), themeIcon = $('#themeIcon');
+const reducedMotion = () =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches;
+function renderThemeIcon() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  themeIcon.textContent = dark ? '☀️' : '🌙';
+  themeBtn.setAttribute('aria-pressed', String(dark));
+  themeBtn.title = dark ? 'Switch to bright mode' : 'Switch to dark mode';
+}
+renderThemeIcon();
+if (!reducedMotion()) {
+  requestAnimationFrame(() => themeIcon.classList.add('theme-intro'));
+  themeIcon.addEventListener('animationend', e => {
+    if (e.animationName === 'themeintro')
+      themeIcon.classList.remove('theme-intro');
+  });
+}
+let themeSwapTimer = null, themeAnimTimer = null;
+themeBtn.onclick = () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
-  document.documentElement.dataset.theme = dark ? 'dark' : '';
-  $('#themeBtn').textContent = dark ? '☀️' : '🌙';
   try { localStorage.setItem('deals-theme', dark ? 'dark' : 'light'); } catch {}
+  if (reducedMotion()) {
+    document.documentElement.dataset.theme = dark ? 'dark' : '';
+    renderThemeIcon();
+    return;
+  }
+  const root = document.documentElement;
+  root.classList.add('theme-animating');
+  root.dataset.theme = dark ? 'dark' : '';
+  themeBtn.setAttribute('aria-pressed', String(dark));
+  themeBtn.title = dark ? 'Switch to bright mode' : 'Switch to dark mode';
+  // Restart the flip even on rapid clicks; swap glyph mid-animation.
+  themeIcon.classList.remove('theme-intro', 'theme-flip');
+  void themeIcon.offsetWidth;
+  themeIcon.classList.add('theme-flip');
+  clearTimeout(themeSwapTimer);
+  themeSwapTimer = setTimeout(renderThemeIcon, 180);
+  clearTimeout(themeAnimTimer);
+  themeAnimTimer = setTimeout(() => {
+    root.classList.remove('theme-animating');
+    themeIcon.classList.remove('theme-flip');
+  }, 480);
 };
-if (document.documentElement.dataset.theme === 'dark')
-  $('#themeBtn').textContent = '☀️';
 $('#exportBtn').onclick = () => { location.href = BASE + '/api/export'; };
 // Keyboard: / focuses search, Esc clears it (outside modal/inputs).
 document.addEventListener('keydown', e => {
