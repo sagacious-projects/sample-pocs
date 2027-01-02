@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v1.1**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v1.2**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -10,8 +10,11 @@ deal is judged against what the item *usually* costs.
 Runs under the Sagacious Projects gateway at **`/deals-scanner/`**
 (https://sagacious-projects.onrender.com/deals-scanner/) and standalone.
 **Browsing is public** — anyone can view deals and the deals JSON API.
-Logs are **admin-only**: a 🧾 Logs tab (hidden unless signed in as
-admin) and `GET /api/logs` (401 signed out, 403 non-admin).
+Logs are **admin-only**: the whole Deals | 🧾 Logs tabs row is hidden
+unless signed in as admin (signed-out/non-admin users see no tabs row
+at all, just the deals panel; future management tabs join that row),
+and `GET /api/logs` enforces it server-side (401 signed out, 403
+non-admin).
 Google sign-in (same gateway OAuth client/origin as Trading Analyst)
 unlocks per-user expected prices, ⭐ tracking and 👎 uninterested items.
 
@@ -126,13 +129,15 @@ scraping the UI. Base path is `/deals-scanner` on the gateway, empty standalone.
 Example: `GET /deals-scanner/api/deals?category=Munchies%20%26%20Snacks&minOff=50&verdict=steal`
 
 Logs are shown in the UI only to the admin, in a separate **🧾 Logs**
-tab next to the Deals tab (with a Refresh button); the tab is hidden
-for everyone else and the API enforces the same rule server-side.
+tab next to the Deals tab (with a Refresh button); the entire tabs
+row is hidden for everyone else (deals panel is their only view) and
+the API enforces the same rule server-side.
 
 ## UI
 
-Sign-in/out + role badge in the header, **Deals | 🧾 Logs tabs** (Logs
-tab admin-only, hidden otherwise), portal selector (disabled portals
+Sign-in/out + role badge in the header, **Deals | 🧾 Logs tabs row
+shown only to the admin** (hidden entirely for signed-out/non-admin
+users, who just see the deals panel), portal selector (disabled portals
 greyed out), filter bar as a grid (search 2fr + category + discount
 bands 30/50/60/70%+), verdict **chips** (All verdicts / 🔥 Steal /
 👍 Good / OK / ⚠️ Inflated, single-select, same `verdict` API param,

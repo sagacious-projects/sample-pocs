@@ -66,7 +66,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   origin/client and one Neon database (separate state table per app):
   - `/` — project index
   - `/trading-analyst/` — Trading Analyst (footer v0.5)
-  - `/deals-scanner/` — Deals Scanner v1.1)
+  - `/deals-scanner/` — Deals Scanner v1.2)
   - `/donor-connect/` — Donor Connect (footer v0.10)
   - `/<future-poc>/` — future POCs mount the same way
 - Mounting contract for a POC: `server.js` exports
@@ -114,7 +114,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   trading.
 - State table `app_state_trading`. Detailed README in the folder.
 
-### Deals Scanner v1.1, via gateway)
+### Deals Scanner v1.2, via gateway)
 
 - Grocery deal scanner; FirstClub enabled, Flipkart/Amazon/BigBasket/
   Zepto shown disabled. Browsing public; Google sign-in (gateway client)

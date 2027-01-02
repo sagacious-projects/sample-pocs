@@ -24,7 +24,10 @@
     </div>
   </header>
 
-  <nav class="tabs" role="tablist" aria-label="Deals Scanner tabs">
+  <!-- Admin-only tabs row (Deals | Logs + future management tabs):
+       hidden by default; app.js unhides it only for the admin, so
+       signed-out and non-admin users never see it. -->
+  <nav class="tabs" id="adminTabs" role="tablist" aria-label="Deals Scanner tabs" hidden>
     <button id="tabDealsBtn" class="tabbtn active" type="button" role="tab"
       aria-selected="true" aria-controls="dealsTab">🏷️ Deals</button>
     <button id="tabLogsBtn" class="tabbtn" type="button" role="tab"
@@ -73,7 +76,7 @@
     <pre id="logBox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.1</footer>
+<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.2</footer>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

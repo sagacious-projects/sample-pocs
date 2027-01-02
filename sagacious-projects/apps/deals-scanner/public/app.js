@@ -115,8 +115,12 @@ function renderAuth() {
   $('#googleBtn').hidden = !!me;
   $('#googleFallback').hidden = !!me || gsiRendered;
   $('#logout').hidden = !me;
+  // Whole tabs row is admin-only (Deals | Logs + future management
+  // tabs): signed-out and non-admin users don't see it at all, and
+  // the deals panel is always their default/only view.
+  $('#adminTabs').hidden = !isAdmin();
   $('#tabLogsBtn').hidden = !isAdmin();
-  if (!isAdmin() && !$('#logsTab').hidden) showTab('deals');
+  if (!isAdmin()) showTab('deals');
 }
 $('#googleFallback').onclick = async () => {
   const btn = $('#googleFallback');
