@@ -308,9 +308,13 @@ async function loadDeals(scrollToDeals = false) {
     : '';
   $('#waiting').innerHTML = waiting?.deals.length
     ? `<details class="waitingbox" id="waitingBox"${waitingOpen ? ' open' : ''}>` +
-      `<summary>🎯 Waiting for your price (${waiting.count}` +
+      `<summary><span class="waitingtitle">🎯 Waiting for your price (${waiting.count}` +
       (waiting.returned < waiting.count ? `, showing ${waiting.returned}` : '') +
-      ')</summary><p class="empty">Above your expected price — they move into Deals once the price drops to it.</p>' +
+      ')</span><span class="waitingstate" aria-hidden="true">' +
+      '<span class="state-closed">Collapsed</span>' +
+      '<span class="state-open">Expanded</span>' +
+      '<span class="waitingchevron">▸</span></span></summary>' +
+      '<p class="empty">Above your expected price — they move into Deals once the price drops to it.</p>' +
       waiting.deals.map(row).join('') + '</details>'
     : '';
   const steals = stealsRes?.deals || [];

@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v1.5**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v1.6**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -159,8 +159,11 @@ search responses are ignored, and Enter blurs the search box),
 **⭐ Tracked** section on top (signed-in, hidden entirely when empty),
 **🎯 Waiting for your price** section (signed-in, items above the
 user's **own** expected price only — admin-suggested items stay in
-Deals with a purple "Admin suggested" label — collapsible and collapsed by default, open state remembered
-across re-renders), **🔥 Steal deals** section
+Deals with a purple "Admin suggested" label — collapsible and collapsed
+by default, in a distinct light-amber rounded box whose summary row
+carries a **"Collapsed ▸" / "Expanded ▾"** pill on the right (chevron
+rotates on open, hover darkens box + pill) so the state is obvious;
+open state remembered across re-renders), **🔥 Steal deals** section
 (own small query, top 20), deals **paginated 100/page** with compact
 Prev/Next + page-number pager after the header/filters and below the list (resets to
 page 1 on any filter/search/portal change, scrolls to the top of the
