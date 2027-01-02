@@ -22,33 +22,116 @@ function toast(msg) {
 }
 
 // ---- Auth ----
+let googleClientId = '';
+let gsiInitialized = false;
+let gsiRendered = false;
+let gsiLoadPromise = null;
+
+async function handleGoogleCredential(resp) {
+  const r = await fetch(BASE + '/api/auth/google', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential: resp.credential }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) return toast(data.error || 'Sign-in failed');
+  me = data; renderAuth(); loadDeals();
+  toast(`Signed in as ${me.email}${me.role === 'admin' ? ' (admin)' : ''}`);
+}
+function loadGsiScript() {
+  if (window.google?.accounts?.id) return Promise.resolve(true);
+  if (gsiLoadPromise) return gsiLoadPromise;
+  gsiLoadPromise = new Promise(resolve => {
+    // Retry with a fresh script element: the static tag in index.html may
+    // have been blocked or failed (seen on iPhone, where renderButton then
+    // leaves an empty span and no visible sign-in at all).
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client?retry=' + Date.now();
+    script.async = true;
+    const done = ok => { clearTimeout(timer); gsiLoadPromise = null; resolve(ok); };
+    const timer = setTimeout(() => done(!!window.google?.accounts?.id), 8000);
+    script.onload = () => done(!!window.google?.accounts?.id);
+    script.onerror = () => done(false);
+    document.head.appendChild(script);
+  });
+  return gsiLoadPromise;
+}
+function initializeGsi() {
+  if (!window.google?.accounts?.id || !googleClientId) return false;
+  if (!gsiInitialized) {
+    google.accounts.id.initialize(
+      { client_id: googleClientId, callback: handleGoogleCredential });
+    gsiInitialized = true;
+  }
+  return true;
+}
+function renderGoogleButton() {
+  if (me || gsiRendered || !initializeGsi()) return gsiRendered;
+  try {
+    google.accounts.id.renderButton($('#googleBtn'),
+      { theme: 'outline', size: 'medium', text: 'signin_with' });
+  } catch { return false; }
+  // renderButton injects an iframe; only hide the fallback once it exists,
+  // so a blocked/failed GSI never leaves the page with no sign-in button.
+  let tries = 0;
+  const check = () => {
+    if ($('#googleBtn').querySelector('iframe, div')) {
+      gsiRendered = true; renderAuth();
+    } else if (++tries < 20) setTimeout(check, 150);
+  };
+  check();
+  return true;
+}
 async function initAuth() {
   me = await api('/api/me').catch(() => null);
   renderAuth();
   if (me) return;
-  const { googleClientId } = await api('/api/config').catch(() => ({}));
-  if (!googleClientId) return;
-  const render = () => {
-    google.accounts.id.initialize({ client_id: googleClientId, callback: async (resp) => {
-      const r = await fetch(BASE + '/api/auth/google', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: resp.credential }) });
-      const data = await r.json();
-      if (!r.ok) return toast(data.error || 'Sign-in failed');
-      me = data; renderAuth(); loadDeals();
-      toast(`Signed in as ${me.email}${me.role === 'admin' ? ' (admin)' : ''}`);
-    }});
-    google.accounts.id.renderButton($('#googleBtn'),
-      { theme: 'outline', size: 'medium', text: 'signin_with' });
+  ({ googleClientId = '' } = await api('/api/config').catch(() => ({})));
+  if (!googleClientId) return; // fallback stays visible; click explains
+  if (renderGoogleButton()) return;
+  // Static GSI script may still be loading; poll briefly, fallback covers us.
+  let tries = 0;
+  const wait = () => {
+    if (me || renderGoogleButton()) return;
+    if (++tries < 25) setTimeout(wait, 200);
   };
-  const wait=()=>window.google?.accounts?render():setTimeout(wait,200); wait();
+  wait();
 }
 function renderAuth() {
   $('#whoami').innerHTML = me
     ? `${esc(me.name)} <span class="role ${esc(me.role)}">${esc(me.role)}</span>` : '';
   $('#googleBtn').hidden = !!me;
+  $('#googleFallback').hidden = !!me || gsiRendered;
   $('#logout').hidden = !me;
 }
+$('#googleFallback').onclick = async () => {
+  const btn = $('#googleFallback');
+  if (!googleClientId) {
+    ({ googleClientId = '' } = await api('/api/config').catch(() => ({})));
+    if (!googleClientId)
+      return toast('Google sign-in is not configured on the server yet');
+  }
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = 'Loading Google sign-in…';
+  try {
+    if (!window.google?.accounts?.id) await loadGsiScript();
+    if (!initializeGsi()) throw new Error('gsi-unavailable');
+    renderGoogleButton();
+    google.accounts.id.prompt(notification => {
+      if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+        // One Tap can be suppressed (e.g. previously dismissed); the
+        // rendered Google button, if present, is the way in.
+        setTimeout(() => { if (!gsiRendered && !me)
+          toast('Google sign-in could not open. Try again, or check content blockers.'); }, 700);
+      }
+    });
+  } catch {
+    toast('Google sign-in could not load. Check your connection or content blocker, then try again.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+    renderAuth();
+  }
+};
 $('#logout').onclick = async () => {
   await fetch(BASE + '/api/auth/logout', { method: 'POST' });
   location.href = BASE + '/?fresh=' + Date.now();

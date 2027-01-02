@@ -51,12 +51,12 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   keeps its **own** Render service/URL
   (https://collecting-polls.onrender.com, footer v1.0). Do not move or
   rename it; shared links depend on it. The gateway only links to it.
-- **Gateway** (`sagacious-projects/`, footer v0.18): one Render free
+- **Gateway** (`sagacious-projects/`, footer v0.19): one Render free
   service serving newer POCs under paths, sharing one Google OAuth
   origin/client and one Neon database (separate state table per app):
   - `/` — project index
   - `/trading-analyst/` — Trading Analyst (footer v0.1)
-  - `/deals-scanner/` — Deals Scanner (footer v0.2)
+  - `/deals-scanner/` — Deals Scanner (footer v0.5)
   - `/donor-connect/` — Donor Connect (footer v0.9)
   - `/<future-poc>/` — future POCs mount the same way
 - Mounting contract for a POC: `server.js` exports
@@ -104,7 +104,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   trading.
 - State table `app_state_trading`. Detailed README in the folder.
 
-### Deals Scanner (`sagacious-projects/apps/deals-scanner/`, v0.4, via gateway)
+### Deals Scanner (`sagacious-projects/apps/deals-scanner/`, v0.5, via gateway)
 
 - Grocery deal scanner; FirstClub enabled, Flipkart/Amazon/BigBasket/
   Zepto shown disabled. Browsing public; Google sign-in (gateway client)
