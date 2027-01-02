@@ -6,6 +6,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const obs = require('./shared/observability').createObservability('gateway', { version: 'v0.20' });
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -36,6 +37,7 @@ function send(res, code, body, type = 'application/json') {
 }
 
 const server = http.createServer(async (req, res) => {
+  obs.track(req, res);
   const url = new URL(req.url, `http://${req.headers.host}`);
 
   for (const { prefix, app } of MOUNTS) {
@@ -47,12 +49,25 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith(prefix + '/')) {
       try { return await app.handle(req, res, prefix); }
       catch (e) {
-        console.error('Mounted app error', prefix, e);
+        obs.error(`Mounted app error ${prefix}: ${e.message}`, 'mount_error');
         if (!res.headersSent) return send(res, 500, { error: 'Internal error' });
         return res.end();
       }
     }
   }
+
+  // Standard observability: gateway + aggregate of mounted apps.
+  if (url.pathname === '/api/metrics' && req.method === 'GET') {
+    const apps = {};
+    for (const { prefix, app } of MOUNTS) if (app.obs) apps[prefix.slice(1)] = app.obs.metrics();
+    return send(res, 200, { ...obs.metrics(), apps });
+  }
+  if (url.pathname === '/api/health' && req.method === 'GET') {
+    const apps = {};
+    for (const { prefix, app } of MOUNTS) if (app.obs) apps[prefix.slice(1)] = app.obs.health();
+    return send(res, 200, { ...obs.health(), apps });
+  }
+  if (obs.handleApi(req, res, url.pathname, send)) return;
 
   // Gateway's own static files (index page).
   const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);

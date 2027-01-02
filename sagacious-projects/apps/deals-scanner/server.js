@@ -10,6 +10,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v0.6' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -65,8 +66,9 @@ function ensureShape() {
 }
 ensureShape();
 
-function log(level, msg) {
-  const entry = { t: new Date().toISOString(), level, msg: String(msg) };
+function log(level, msg, event) {
+  const o = obs.log(level, msg, event); // standard logs/metrics (masked)
+  const entry = { t: o.t, level, msg: o.msg };
   db.logs.push(entry);
   if (db.logs.length > LOG_MAX) db.logs = db.logs.slice(-LOG_MAX);
   console.log(`[deals] ${level}: ${entry.msg}`);
@@ -378,12 +380,15 @@ function dealsQuery(url, user = null) {
 }
 
 async function handle(req, res, basePath = '') {
+  obs.track(req, res);
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (basePath && url.pathname.startsWith(basePath))
     url.pathname = url.pathname.slice(basePath.length) || '/';
   const parts = url.pathname.split('/').filter(Boolean);
   const cookiePath = basePath || '/';
   const user = sessionUser(req);
+  if (obs.handleApi(req, res, url.pathname, send,
+    { products: Object.keys(db.products).length, lastScanAt: db.lastScanAt })) return;
 
   if (parts[0] === 'api') {
     try {
@@ -406,7 +411,7 @@ async function handle(req, res, basePath = '') {
         } else { u.name = profile.name; u.email = profile.email; u.role = roleFor(u.email); }
         const token = crypto.randomBytes(24).toString('hex');
         db.sessions[token] = u.id;
-        log('info', `sign-in: ${u.email} (${u.role})`);
+        obs.event('sign_in', `sign-in: ${u.email} (${u.role})`); log('info', `sign-in (${u.role})`);
         save();
         res.writeHead(200, { 'Content-Type': 'application/json', ...SEC_HEADERS,
           'Set-Cookie': `deals_session=${token}; HttpOnly; Secure; Path=${cookiePath}; SameSite=Lax; Max-Age=${30 * 86400}` });
@@ -507,4 +512,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handle, init, analyse, ingestRows, scan };
+module.exports = { handle, init, analyse, ingestRows, scan, obs };

@@ -36,11 +36,11 @@ https://sagacious-projects.onrender.com/<future-poc>     future POCs
 
 | Folder | App | Where it runs |
 |---|---|---|
-| [collecting-polls](collecting-polls/) | **Collecting Forms** — forms, surveys, quick polls, groups, invitations/reminders, email summaries | Own service: collecting-polls.onrender.com (footer **v1.0**) |
-| [sagacious-projects](sagacious-projects/) | **Gateway** — project index + mounts newer POCs under paths | sagacious-projects.onrender.com (footer v0.19) |
-| [sagacious-projects/apps/deals-scanner](sagacious-projects/apps/deals-scanner/) | **Deals Scanner** — grocery deals judged against stored price history (FirstClub first, public browsing, Google sign-in for expected prices/tracking, JSON API + logs) | `/deals-scanner` via gateway (footer v0.5) |
-| [sagacious-projects/apps/donor-connect](sagacious-projects/apps/donor-connect/) | **Donor Connect** — blood donor/request matching by pincode, admin-approved requests, private contacts, required hospital letter photo (admin-verified), community admins (donor-requested, super-approved), fulfilment tracking, blog/about/contact with scam-safety disclaimer everywhere, donor recognition medals + opt-in wall | `/donor-connect` via gateway (footer v0.9) |
-| [sagacious-projects/apps/trading-analyst](sagacious-projects/apps/trading-analyst/) | **Trading Analyst** — watchlist groups for Indian (NSE) stocks, prices every 10 min for selected stocks only | `/trading-analyst` via gateway (footer v0.4) |
+| [collecting-polls](collecting-polls/) | **Collecting Forms** — forms, surveys, quick polls, groups, invitations/reminders, email summaries | Own service: collecting-polls.onrender.com (footer **v1.2**) |
+| [sagacious-projects](sagacious-projects/) | **Gateway** — project index + mounts newer POCs under paths | sagacious-projects.onrender.com (footer v0.20) |
+| [sagacious-projects/apps/deals-scanner](sagacious-projects/apps/deals-scanner/) | **Deals Scanner** — grocery deals judged against stored price history (FirstClub first, public browsing, Google sign-in for expected prices/tracking, JSON API + logs) | `/deals-scanner` via gateway (footer v0.6) |
+| [sagacious-projects/apps/donor-connect](sagacious-projects/apps/donor-connect/) | **Donor Connect** — blood donor/request matching by pincode, admin-approved requests, private contacts, required hospital letter photo (admin-verified), community admins (donor-requested, super-approved), fulfilment tracking, blog/about/contact with scam-safety disclaimer everywhere, donor recognition medals + opt-in wall | `/donor-connect` via gateway (footer v0.10) |
+| [sagacious-projects/apps/trading-analyst](sagacious-projects/apps/trading-analyst/) | **Trading Analyst** — watchlist groups for Indian (NSE) stocks, prices every 10 min for selected stocks only | `/trading-analyst` via gateway (footer v0.5) |
 
 ## Version footer rule
 
@@ -86,6 +86,15 @@ services, both auto-deploy on push to `main`:
   home page and key endpoints (e.g. unauthenticated API returns 401).
   A failed deploy leaves the previous version live — the footer tells
   you. See [docs/deployment.md](docs/deployment.md).
+
+## Observability
+
+Every app exposes `GET /api/health`, `/api/metrics` and `/api/logs`
+(shared module `sagacious-projects/shared/observability.js`; Collecting
+Forms keeps an identical copy). Dashboard, log search and alerts use
+**Grafana Cloud Free only**, via env-gated log/metrics push (no env =
+no-op). Setup, env vars and dashboard import:
+[docs/observability.md](docs/observability.md).
 
 ## Docs and planning
 

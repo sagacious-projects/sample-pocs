@@ -44,20 +44,30 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
    `node --check` — a missing function once passed syntax check and
    crashed every deploy.
 6. Update docs/planning in the same commit as the change they describe.
+7. **Observability standard (all apps, incl. future):** use
+   `sagacious-projects/shared/observability.js` (Collecting Forms keeps
+   an identical copy — keep in sync). Every app exposes
+   `GET /api/health`, `/api/metrics`, `/api/logs`; track requests,
+   `sign_in` and key events; never log secrets/PII (module sanitises).
+   Dashboard/log search/alerts: **Grafana Cloud Free only** (owner
+   decision 2027-01-02) via env-gated Loki + Influx-line-protocol push
+   — no env = no-op. Setup + dashboard: `docs/observability.md`,
+   `docs/grafana-dashboard.json`. Other tools deferred in
+   `planning/TODO.md`.
 
 ## Architecture: gateway for newer POCs
 
 - **Collecting Forms** (`collecting-polls/`) predates the gateway and
   keeps its **own** Render service/URL
-  (https://collecting-polls.onrender.com, footer v1.0). Do not move or
+  (https://collecting-polls.onrender.com, footer v1.2). Do not move or
   rename it; shared links depend on it. The gateway only links to it.
-- **Gateway** (`sagacious-projects/`, footer v0.19): one Render free
+- **Gateway** (`sagacious-projects/`, footer v0.20): one Render free
   service serving newer POCs under paths, sharing one Google OAuth
   origin/client and one Neon database (separate state table per app):
   - `/` — project index
-  - `/trading-analyst/` — Trading Analyst (footer v0.1)
-  - `/deals-scanner/` — Deals Scanner (footer v0.5)
-  - `/donor-connect/` — Donor Connect (footer v0.9)
+  - `/trading-analyst/` — Trading Analyst (footer v0.5)
+  - `/deals-scanner/` — Deals Scanner (footer v0.6)
+  - `/donor-connect/` — Donor Connect (footer v0.10)
   - `/<future-poc>/` — future POCs mount the same way
 - Mounting contract for a POC: `server.js` exports
   `handle(req, res, basePath)` and `init()`, still runs standalone
@@ -74,7 +84,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
 
 ## Current POCs
 
-### Collecting Forms (`collecting-polls/`, v1.0)
+### Collecting Forms (`collecting-polls/`, v1.2)
 
 - Forms/surveys/quick polls (polls merged into forms 2027-01-01; old
   `?poll=` links still work), groups with CSV upload, invitations,
@@ -94,7 +104,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   Deploys/restarts do not wipe data.
 - Launch plan: friends/family testing, then Reddit/LinkedIn/X.
 
-### Trading Analyst (`sagacious-projects/apps/trading-analyst/`, v0.4, via gateway)
+### Trading Analyst (`sagacious-projects/apps/trading-analyst/`, v0.5, via gateway)
 
 - Login-gated watchlist groups for Indian (NSE) stocks; no data
   before Google login. No charts yet.
@@ -104,7 +114,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   trading.
 - State table `app_state_trading`. Detailed README in the folder.
 
-### Deals Scanner (`sagacious-projects/apps/deals-scanner/`, v0.5, via gateway)
+### Deals Scanner (`sagacious-projects/apps/deals-scanner/`, v0.6, via gateway)
 
 - Grocery deal scanner; FirstClub enabled, Flipkart/Amazon/BigBasket/
   Zepto shown disabled. Browsing public; Google sign-in (gateway client)
@@ -122,7 +132,7 @@ on **sample-pocs**. Read it before making changes. `CLAUDE.md` points here.
   local Muse scanner. State table `app_state_deals`. Detailed README in
   the folder.
 
-### Donor Connect (`sagacious-projects/apps/donor-connect/`, v0.9, via gateway)
+### Donor Connect (`sagacious-projects/apps/donor-connect/`, v0.10, via gateway)
 
 - Blood donor/request matching: donor registration (blood group,
   pincode, private phone, availability, consent), blood requests

@@ -14,6 +14,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const obs = require('../../shared/observability').createObservability('donor-connect', { version: 'v0.10' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -614,6 +615,7 @@ const needSuper = (res, user) =>
     : (send(res, 403, { error: 'Super-admin only: community admins cannot manage other admins' }), true);
 
 async function handle(req, res, basePath = '') {
+  obs.track(req, res);
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (basePath && url.pathname.startsWith(basePath))
     url.pathname = url.pathname.slice(basePath.length) || '/';
@@ -621,6 +623,7 @@ async function handle(req, res, basePath = '') {
     .map(p => { try { return decodeURIComponent(p); } catch { return p; } });
   const cookiePath = basePath || '/';
   const user = sessionUser(req);
+  if (obs.handleApi(req, res, url.pathname, send)) return;
 
   if (parts[0] === 'api') {
     try {
@@ -654,6 +657,7 @@ async function handle(req, res, basePath = '') {
         const token = crypto.randomBytes(24).toString('hex');
         db.sessions[token] = u.id;
         audit(u, 'auth.signin', u.role);
+        obs.event('sign_in', `sign-in: ${u.email} (${u.role})`);
         save();
         res.writeHead(200, { 'Content-Type': 'application/json', ...SEC_HEADERS,
           'Set-Cookie': `donor_session=${token}; HttpOnly; Secure; Path=${cookiePath}; SameSite=Lax; Max-Age=${30 * 86400}` });
@@ -1336,4 +1340,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handle, init, canDonate, pincodeScore, COMPATIBLE_DONORS, coordsForPincode, publicStats, shareRequest, badgesFor, DISCLAIMER, DISCLAIMER_SHORT };
+module.exports = { handle, init, obs, canDonate, pincodeScore, COMPATIBLE_DONORS, coordsForPincode, publicStats, shareRequest, badgesFor, DISCLAIMER, DISCLAIMER_SHORT };

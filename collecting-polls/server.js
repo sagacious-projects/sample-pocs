@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const obs = require('./observability').createObservability('collecting-forms', { version: 'v1.2' });
 
 const PORT = process.env.PORT || 3000;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
@@ -241,12 +242,14 @@ function rateLimited(req, limit, windowMs) {
   return arr.length > limit;
 }
 const server = http.createServer(async (req, res) => {
+  obs.track(req, res);
   if (req.method === 'POST' && rateLimited(req, 30, 60_000))
     return send(res, 429, { error: 'Too many requests — please wait a minute' });
   const url = new URL(req.url, `http://${req.headers.host}`);
   const parts = url.pathname.split('/').filter(Boolean);
 
   // ---- API ----
+  if (obs.handleApi(req, res, url.pathname, send)) return;
   if (url.pathname === '/api/config') return send(res, 200, { googleClientId: GOOGLE_CLIENT_ID || null });
   if (url.pathname === '/api/me') {
     const u = sessionUser(req);
@@ -261,6 +264,7 @@ const server = http.createServer(async (req, res) => {
     else { user.name = profile.name; user.email = profile.email; }
     const token = crypto.randomBytes(24).toString('hex');
     db.sessions[token] = user.id; save(db);
+    obs.event('sign_in', `sign-in: ${user.email}`);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `session=${token}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=${30*86400}` });
     return res.end(JSON.stringify({ name: user.name, email: user.email }));
   }

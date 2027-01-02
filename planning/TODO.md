@@ -110,3 +110,16 @@
 - [ ] Notifications to compatible nearby donors on approval.
 - [ ] Real `dc_*` tables + bearer auth when iOS/Android apps start
       (migration path in folder README).
+
+## Observability (decided 2027-01-02)
+
+- [x] Standard for all apps: `/api/logs`, `/api/metrics`, `/api/health`
+      via shared observability module; **Grafana Cloud Free only**
+      (10k series, 50GB logs, 3 users, 14-day retention) for
+      dashboard/log search/alerts. Owner creates account, token in
+      Render secret env only.
+- [ ] Later, if needed: UptimeRobot (uptime; careful - 5-min pings
+      keep Render awake and burn free hours), Sentry (error tracking,
+      5k errors/month free), Axiom (log search, 30-day retention),
+      Better Stack (status page), New Relic. OpenTelemetry naming so
+      switching stays easy.
