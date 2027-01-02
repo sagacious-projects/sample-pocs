@@ -46,6 +46,9 @@ no secrets), so:
 
 ## Price history & real-deal logic
 
+Full data model — flowchart, ER diagram, keys/relations, ingest flow
+and the real-tables migration path: **[DATA_MODEL.md](DATA_MODEL.md)**.
+
 State (Neon JSONB row `app_state_deals` on the gateway DB, local
 `data/deals.json` otherwise):
 
