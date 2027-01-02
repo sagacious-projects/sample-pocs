@@ -6,7 +6,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const obs = require('./shared/observability').createObservability('gateway', { version: 'v0.20' });
+const obs = require('./shared/observability').createObservability('gateway', { version: 'v0.21' });
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
