@@ -12,6 +12,27 @@ const VERDICT = {
   steal: ['🔥 Steal', 'steal'], good: ['✅ Good', 'good'],
   ok: ['➖ OK', 'ok'], inflated: ['⚠️ Inflated MRP', 'inflated'],
 };
+// Product names often repeat the brand ("Grocery Farm" + "Grocery Farm
+// Gond Katira", "The Whole Truth" + "Whole Truth Plant Protein"): strip
+// brand prefixes from the name so the brand shows once.
+function displayName(p) {
+  const brand = String(p?.brand || '').trim();
+  const name = String(p?.name || '').trim();
+  if (!brand) return name;
+  if (!name) return brand;
+  const variants = [...new Set([brand, brand.replace(/^the\s+/i, '')])]
+    .filter(Boolean).sort((a, b) => b.length - a.length);
+  let rest = name;
+  for (;;) {
+    const v = variants.find(v => rest.toLowerCase().startsWith(v.toLowerCase()) &&
+      (!rest[v.length] || /[\s\-\u2013\u2014:|,]/.test(rest[v.length])));
+    if (!v) break;
+    rest = rest.slice(v.length).replace(/^[\s\-\u2013\u2014:|,]+/, '');
+    if (!rest) break;
+  }
+  return rest ? `${brand} ${rest}` : brand;
+}
+let waitingOpen = false; // Waiting section starts collapsed; remember toggle
 let portal = 'firstclub';
 let me = null;
 const PAGE_SIZE = 100;
@@ -181,7 +202,7 @@ function row(p) {
   const [label, cls] = VERDICT[p.verdict] || VERDICT.ok;
   return `<div class="deal${p.uninterested ? ' uninterested' : ''}">
     <div class="dealmain">
-      <div class="dname">${esc(p.brand)} ${esc(p.name)} <span class="qty">${esc(p.qty)}</span></div>
+      <div class="dname">${esc(displayName(p))} <span class="qty">${esc(p.qty)}</span></div>
       <div class="dcat">${esc(p.cat)} · history: ${p.historyPoints} pts` +
       (p.expectedPrice != null ? ` · usually ${inr(p.expectedPrice)}` : '') +
       (p.historyMin != null ? ` · lowest ${inr(p.historyMin)}` : '') + `</div>
@@ -192,7 +213,7 @@ function row(p) {
       <span class="off">${p.off}% off</span></div>
     <div class="dverdict"><span class="badge ${cls}">${label}</span>` +
       (p.thresholdPrice != null
-        ? `<div class="thresh">buy ≤ ${inr(p.thresholdPrice)}</div>` : '') +
+        ? `<div class="thresh">buy ≤ ${inr(Math.round(p.thresholdPrice))}</div>` : '') +
     `<div class="dactions">
        <button type="button" class="iconbtn trackBtn${p.tracked ? ' is-tracked' : ''}"
          data-fsn="${esc(p.fsn)}" aria-pressed="${!!p.tracked}"
@@ -255,14 +276,16 @@ async function loadDeals(scrollToDeals = false) {
   $('#meta').textContent = `${d.count} deals · last scan ` +
     (d.lastScanAt ? new Date(d.lastScanAt).toLocaleString('en-IN') : 'never') +
     (d.lastScanSource ? ` (${d.lastScanSource})` : '');
+  // Empty Tracked section is hidden entirely (saves scroll).
   $('#tracked').innerHTML = tracked?.deals.length
     ? `<h2>⭐ Tracked (${tracked.count})</h2>` + tracked.deals.map(row).join('')
-    : me ? '<h2>⭐ Tracked</h2><p class="empty">Nothing tracked yet — tap ★ on any item.</p>' : '';
+    : '';
   $('#waiting').innerHTML = waiting?.deals.length
-    ? `<h2>🎯 Waiting for your price (${waiting.count}` +
+    ? `<details class="waitingbox" id="waitingBox"${waitingOpen ? ' open' : ''}>` +
+      `<summary>🎯 Waiting for your price (${waiting.count}` +
       (waiting.returned < waiting.count ? `, showing ${waiting.returned}` : '') +
-      ')</h2><p class="empty">Above your expected price — they move into Deals once the price drops to it.</p>' +
-      waiting.deals.map(row).join('')
+      ')</summary><p class="empty">Above your expected price — they move into Deals once the price drops to it.</p>' +
+      waiting.deals.map(row).join('') + '</details>'
     : '';
   const steals = stealsRes?.deals || [];
   $('#steals').innerHTML = steals.length
@@ -322,7 +345,7 @@ document.addEventListener('click', async (e) => {
   }
   const current = p?.expectedSource === 'own' ? p.userExpectedPrice : '';
   const input = prompt(
-    `Your expected price for ${p?.brand || ''} ${p?.name || ''} (now ${inr(p?.price)}).\n` +
+    `Your expected price for ${displayName(p || {})} (now ${inr(p?.price)}).\n` +
     'Minimum ₹1. Enter 0 if it is not worth buying at all. ' +
     'Leave blank to clear.' +
     (me.role === 'admin' ? '\nAs admin, this also becomes the default shown to others.' : ''),
@@ -385,5 +408,18 @@ document.querySelectorAll('.verdictchip').forEach(chip =>
 $('#logsBtn').onclick = loadLogs;
 $('#tabDealsBtn').onclick = () => showTab('deals');
 $('#tabLogsBtn').onclick = () => showTab('logs');
+
+// Remember Waiting open/closed across re-renders (toggle doesn't bubble,
+// so listen in capture phase).
+document.addEventListener('toggle', e => {
+  if (e.target.id === 'waitingBox') waitingOpen = e.target.open;
+}, true);
+// Sticky filter+pager bar: compact it once it sticks to the top.
+const stickyBar = $('#stickyBar'), stickySentinel = $('#stickySentinel');
+if (stickyBar && stickySentinel && 'IntersectionObserver' in window) {
+  new IntersectionObserver(([e]) =>
+    stickyBar.classList.toggle('stuck', !e.isIntersecting &&
+      e.boundingClientRect.top < 0)).observe(stickySentinel);
+}
 
 initAuth().then(() => { loadPortals(); loadDeals(); }); // logs load on admin tab open

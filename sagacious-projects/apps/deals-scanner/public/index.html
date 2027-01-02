@@ -38,6 +38,8 @@
   <section class="portals" id="portals" aria-label="Portals"></section>
   <p class="meta" id="meta"></p>
 
+  <div id="stickySentinel" aria-hidden="true"></div>
+  <div class="stickybar" id="stickyBar">
   <section class="controls">
     <div class="filtergrid">
       <input id="q" type="search" placeholder="Search brand, product or category…">
@@ -62,8 +64,8 @@
       <label class="trackfilter"><input id="showUninterested" type="checkbox"><span>👎 Show uninterested</span></label>
     </div>
   </section>
-
   <nav class="pager" id="pagerTop" aria-label="Deals pages"></nav>
+  </div>
   <section id="tracked"></section>
   <section id="waiting"></section>
   <section id="steals"></section>
@@ -76,7 +78,7 @@
     <pre id="logBox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.2</footer>
+<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.3</footer>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

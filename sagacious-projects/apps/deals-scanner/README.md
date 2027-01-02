@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v1.2**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v1.3**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -142,16 +142,23 @@ greyed out), filter bar as a grid (search 2fr + category + discount
 bands 30/50/60/70%+), verdict **chips** (All verdicts / 🔥 Steal /
 👍 Good / OK / ⚠️ Inflated, single-select, same `verdict` API param,
 resets to page 1), ⭐ Tracked-only and 👎 Show-uninterested checkbox
-pills below,
-**⭐ Tracked** section on top (signed-in), **🎯 Waiting for your price**
-section (signed-in, items above expected price), **🔥 Steal deals** section
+pills below, in a **sticky filter+pager bar** (controls + top pager stick
+to the top on scroll and compact when stuck — shorter search/selects,
+verdict chips in one scrollable row, checkbox pills hidden until back at
+the top, smaller pager; same inputs, no duplicates),
+**⭐ Tracked** section on top (signed-in, hidden entirely when empty),
+**🎯 Waiting for your price** section (signed-in, items above expected
+price, collapsible and collapsed by default, open state remembered
+across re-renders), **🔥 Steal deals** section
 (own small query, top 20), deals **paginated 100/page** with compact
 Prev/Next + page-number pager after the header/filters and below the list (resets to
 page 1 on any filter/search/portal change, scrolls to the top of the
 deals list on page change),
 product rows (alternating very light grey background + clear border,
 hover slightly darker, so consecutive rows are easy to tell apart in
-every section) with price/MRP/% off, verdict badge, "buy ≤ threshold",
+every section; brand prefix deduped from the product name so it shows
+once) with price/MRP/% off, verdict badge, "buy ≤ threshold" rounded to
+the nearest rupee,
 usual/lowest prices, expected price + difference, ★ track (grey/gold),
 👎 uninterested and ✏️ expected-price buttons. The top pager sits right
 after the header/filter area (before Tracked/Waiting/Steals/Deals), with

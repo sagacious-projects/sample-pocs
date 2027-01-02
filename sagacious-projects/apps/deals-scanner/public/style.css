@@ -121,3 +121,38 @@ h2{font-size:19px;margin:24px 0 10px}
   .trackfilter{flex:1 1 calc(50% - 4px);justify-content:flex-start}
   .dprice,.dverdict{text-align:left}
 }
+
+/* Sticky filter+pager bar: controls + top pager stick to the top on
+   scroll (same inputs, no duplicates). A sentinel + IntersectionObserver
+   adds .stuck, which compacts it: shorter search/selects, verdict chips
+   in one scrollable row, checkbox pills hidden (back at page top),
+   smaller pager. */
+#stickySentinel{height:1px}
+.stickybar{position:sticky;top:0;z-index:30;background:rgba(250,250,250,.97);
+  margin:0 -20px;padding:2px 20px 0;border-bottom:1px solid transparent}
+.stickybar.stuck{border-bottom-color:#e8e8ec;
+  box-shadow:0 6px 16px rgba(0,0,0,.08)}
+.stickybar.stuck .controls{margin:4px 0 0}
+.stickybar.stuck .controls input[type="search"],
+.stickybar.stuck .controls select{height:36px;min-height:36px;font-size:13px}
+.stickybar.stuck .verdictchips{margin:6px 0;flex-wrap:nowrap;overflow-x:auto;
+  padding-bottom:2px;scrollbar-width:none}
+.stickybar.stuck .verdictchips::-webkit-scrollbar{display:none}
+.stickybar.stuck .verdictchip{padding:5px 11px;font-size:12px;white-space:nowrap}
+.stickybar.stuck .checkpills{display:none}
+.stickybar.stuck .pager{margin:6px 0}
+.stickybar.stuck .pagebtn{padding:4px 11px;font-size:13px}
+/* Anchor/scroll targets clear the sticky bar. */
+#tracked,#waiting,#steals,#deals{scroll-margin-top:150px}
+/* Waiting-for-price: collapsible, collapsed by default. */
+.waitingbox>summary{font-size:19px;font-weight:700;margin:24px 0 10px;
+  cursor:pointer;list-style:none}
+.waitingbox>summary::-webkit-details-marker{display:none}
+.waitingbox>summary::after{content:" ▸";color:#888;font-size:15px}
+.waitingbox[open]>summary::after{content:" ▾"}
+@media (max-width:640px){
+  /* Stuck on mobile: keep search+category+discount in one compact row
+     instead of search full-width, so the bar stays short. */
+  .stickybar.stuck .filtergrid{grid-template-columns:1.6fr 1fr 1fr}
+  .stickybar.stuck .filtergrid input[type="search"]{grid-column:auto}
+}
