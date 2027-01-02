@@ -1,6 +1,9 @@
 // Deals Scanner frontend — prefix-aware (works standalone and under the
 // gateway at /deals-scanner/). Browsing is public; Google sign-in unlocks
 // per-user expected prices, ⭐ tracking and 👎 uninterested items.
+// Dark mode: persisted, applied before first render where possible.
+try { if (localStorage.getItem('deals-theme') === 'dark')
+  document.documentElement.dataset.theme = 'dark'; } catch {}
 const BASE = location.pathname.replace(/\/(index\.html)?$/, '');
 const api = p => fetch(BASE + p).then(r => r.json());
 const $ = s => document.querySelector(s);
@@ -41,6 +44,26 @@ let page = 1;
 let verdict = ''; // verdict chip filter ('' = all)
 const byFsn = new Map(); // fsn -> deal (for track/edit actions)
 
+const CAT_ICONS = [[/fruit|vegetable|fresh/i,'🥦'],[/dairy|milk|curd|paneer|egg/i,'🥛'],
+ [/rice|atta|flour|staple|dal|pulse|grain/i,'🌾'],[/snack|namkeen|chip|biscuit|cookie/i,'🍪'],
+ [/dry fruit|nut|seed/i,'🥜'],[/spice|masala/i,'🌶️'],[/beverage|juice|tea|coffee|drink/i,'🧃'],
+ [/sweet|chocolate|dessert/i,'🍫'],[/protein|health|supplement/i,'💪'],
+ [/clean|detergent|household|tissue/i,'🧴'],[/personal|soap|shampoo|beauty/i,'🧼'],
+ [/oil|ghee/i,'🫒'],[/bread|bakery|batter/i,'🍞'],[/meat|chicken|fish|seafood/i,'🍗'],
+ [/baby|kid/i,'🧸'],[/frozen|ice cream/i,'🧊']];
+const catIcon = c => (CAT_ICONS.find(([re]) => re.test(c || '')) || [,'🏷️'])[1];
+function sparkline(p) {
+  const pts = (p.spark || []).filter(n => n > 0);
+  if (pts.length < 2) return '';
+  const min = Math.min(...pts), max = Math.max(...pts), span = max - min || 1;
+  const xy = pts.map((v, i) =>
+    `${(i / (pts.length - 1) * 72).toFixed(1)},${(20 - (v - min) / span * 18).toFixed(1)}`).join(' ');
+  const down = pts[pts.length - 1] <= pts[0];
+  return `<svg class="spark" viewBox="0 0 72 22" width="72" height="22" role="img"
+    aria-label="Price history ${inr(min)} to ${inr(max)}">
+    <polyline points="${xy}" fill="none" stroke="${down ? '#15803d' : '#b91c1c'}"
+      stroke-width="2" stroke-linejoin="round"/></svg>`;
+}
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   setTimeout(() => t.classList.remove('show'), 2600);
@@ -137,6 +160,8 @@ function renderAuth() {
   $('#googleBtn').hidden = !!me;
   $('#googleFallback').hidden = !!me || gsiRendered;
   $('#logout').hidden = !me;
+  $('#bellBtn').hidden = !me;
+  if (me) loadAlerts();
   // Whole tabs row is admin-only (Deals | Logs + future management
   // tabs): signed-out and non-admin users don't see it at all, and
   // the deals panel is always their default/only view.
@@ -218,11 +243,12 @@ function row(p) {
   return `<div class="deal${p.uninterested ? ' uninterested' : ''}">
     <div class="dealmain">
       <div class="dname">${esc(displayName(p))} <span class="qty">${esc(p.qty)}</span></div>
-      <div class="dcat">${esc(p.cat)} · history: ${p.historyPoints} pts` +
+      <div class="dcat">${catIcon(p.cat)} ${esc(p.cat)} · history: ${p.historyPoints} pts` +
       (p.expectedPrice != null ? ` · usually ${inr(p.expectedPrice)}` : '') +
       (p.historyMin != null ? ` · lowest ${inr(p.historyMin)}` : '') + `</div>
       ${expectedLine(p)}
     </div>
+    <div class="dspark">${sparkline(p)}</div>
     <div class="dprice"><strong>${inr(p.price)}</strong>
       <span class="mrp">${inr(p.mrp)}</span>
       <span class="off">${p.off}% off</span></div>
@@ -267,7 +293,7 @@ async function loadDeals(scrollToDeals = false) {
   const seq = ++loadSeq;
   const filters = {
     portal, category: $('#category').value, minOff: $('#band').value,
-    q: $('#q').value.trim(),
+    q: $('#q').value.trim(), sort: $('#sort').value,
     tracked: $('#trackedOnly').checked ? '1' : '',
     showUninterested: $('#showUninterested').checked ? '1' : '',
   };
@@ -301,7 +327,7 @@ async function loadDeals(scrollToDeals = false) {
   if (catsKey !== lastCategories) { // rebuild only when the list changes
     lastCategories = catsKey;
     cat.innerHTML = '<option value="">All categories</option>' +
-      d.categories.map(c => `<option${c === keep ? ' selected' : ''}>${esc(c)}</option>`).join('');
+      d.categories.map(c => `<option value="${esc(c)}"${c === keep ? ' selected' : ''}>${catIcon(c)} ${esc(c)}</option>`).join('');
   }
   $('#meta').textContent = `${d.count} deals · last scan ` +
     (d.lastScanAt ? new Date(d.lastScanAt).toLocaleString('en-IN') : 'never') +
@@ -524,6 +550,56 @@ document.addEventListener('click', async (e) => {
   openExpectedModal(p, edit);
 });
 
+let alertsCache = [];
+async function loadAlerts() {
+  if (!me) return;
+  const d = await api('/api/alerts').catch(() => null);
+  if (!d) return;
+  alertsCache = d.alerts || [];
+  $('#bellCount').textContent = d.unseen ? `(${d.unseen})` : '';
+  $('#bellBtn').classList.toggle('has-unseen', !!d.unseen);
+  renderAlerts();
+}
+function renderAlerts() {
+  const el = $('#alertsPanel');
+  if (el.hidden) return;
+  el.innerHTML = '<div class="alertsbox"><h2>🔔 Price alerts ' +
+    '<button type="button" class="ghost smallbtn" id="alertsSeen">Mark all seen</button></h2>' +
+    (alertsCache.length ? alertsCache.map(x =>
+      `<div class="alertrow${x.seen ? ' seen' : ''}">${x.type === 'at_price' ? '✅ At your price' : '📉 Price drop'}: ` +
+      `<strong>${esc(displayName(x))}</strong> ${esc(x.qty || '')} — ${inr(x.prevPrice)} → <strong>${inr(x.price)}</strong>` +
+      (x.expected != null ? ` (expected ${inr(x.expected)})` : '') +
+      ` <span class="dcat">${new Date(x.at).toLocaleString('en-IN')}</span></div>`).join('')
+      : '<p class="empty">No alerts yet — track items or set expected prices.</p>') + '</div>';
+  const b = $('#alertsSeen');
+  if (b) b.onclick = async () => {
+    await fetch(BASE + '/api/alerts/seen', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    loadAlerts();
+  };
+}
+$('#bellBtn').onclick = () => {
+  const el = $('#alertsPanel'); el.hidden = !el.hidden; renderAlerts();
+};
+$('#themeBtn').onclick = () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : '';
+  $('#themeBtn').textContent = dark ? '☀️' : '🌙';
+  try { localStorage.setItem('deals-theme', dark ? 'dark' : 'light'); } catch {}
+};
+if (document.documentElement.dataset.theme === 'dark')
+  $('#themeBtn').textContent = '☀️';
+$('#exportBtn').onclick = () => { location.href = BASE + '/api/export'; };
+// Keyboard: / focuses search, Esc clears it (outside modal/inputs).
+document.addEventListener('keydown', e => {
+  const tag = document.activeElement?.tagName;
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+  if (e.key === '/' && !typing && !expectedTarget) {
+    e.preventDefault(); $('#q').focus(); $('#q').select();
+  } else if (e.key === 'Escape' && document.activeElement === $('#q')) {
+    $('#q').value = ''; page = 1; loadDeals(); $('#q').blur();
+  }
+});
 async function loadPortals() {
   const d = await api('/api/portals');
   $('#portals').innerHTML = d.portals.map(p =>
@@ -549,7 +625,7 @@ async function loadLogs() {
 }
 
 let timer;
-['#q', '#category', '#band', '#trackedOnly', '#showUninterested'].forEach(s =>
+['#q', '#category', '#band', '#sort', '#trackedOnly', '#showUninterested'].forEach(s =>
   $(s).addEventListener('input', () => {
     page = 1; // any filter/search change starts again from page 1
     clearTimeout(timer); timer = setTimeout(loadDeals, 250);

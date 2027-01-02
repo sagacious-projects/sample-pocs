@@ -17,6 +17,8 @@
         Browsing is public — sign in to track items, hide uninterested ones and set your expected prices.</p>
     </div>
     <div class="headright">
+      <button id="themeBtn" class="ghost smallbtn" type="button" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
+      <button id="bellBtn" class="ghost smallbtn" type="button" hidden title="Price alerts">🔔 <span id="bellCount"></span></button>
       <span id="whoami"></span>
       <span id="googleBtn"></span>
       <button id="googleFallback" class="google-fallback" type="button">Sign in with Google</button>
@@ -35,6 +37,7 @@
   </nav>
 
   <div id="dealsTab" role="tabpanel" aria-labelledby="tabDealsBtn">
+  <section id="alertsPanel" hidden></section>
   <section class="portals" id="portals" aria-label="Portals"></section>
   <p class="meta" id="meta"></p>
 
@@ -42,7 +45,7 @@
   <div class="stickybar" id="stickyBar"><div class="stickyinner">
   <section class="controls">
     <div class="filtergrid">
-      <input id="q" type="search" placeholder="Search brand, product or category…">
+      <input id="q" type="search" placeholder="Search brand, product or category…  ( / )">
       <select id="category"><option value="">All categories</option></select>
       <select id="band">
         <option value="0">Any discount</option>
@@ -50,6 +53,14 @@
         <option value="50">50%+ off</option>
         <option value="60">60%+ off</option>
         <option value="70">70%+ off</option>
+      </select>
+      <select id="sort" aria-label="Sort deals">
+        <option value="relevance">Sort: Relevance</option>
+        <option value="saving">Biggest saving vs expected</option>
+        <option value="discount">Discount %</option>
+        <option value="price_asc">Price: low → high</option>
+        <option value="price_desc">Price: high → low</option>
+        <option value="closest">Closest to expected</option>
       </select>
     </div>
     <div class="verdictchips" role="group" aria-label="Verdict filter">
@@ -75,7 +86,7 @@
   </div>
 
   <section class="logs" id="logsTab" role="tabpanel" aria-labelledby="tabLogsBtn" hidden>
-    <h2>Logs <button id="logsBtn" class="ghost smallbtn" type="button">Refresh</button></h2>
+    <h2>Logs <button id="logsBtn" class="ghost smallbtn" type="button">Refresh</button> <button id="exportBtn" class="ghost smallbtn" type="button">⬇ Export backup JSON</button></h2>
     <pre id="logBox">…</pre>
   </section>
 </main>
@@ -110,7 +121,7 @@
   </div>
 </div>
 
-<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.8</footer>
+<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.9</footer>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

@@ -338,3 +338,18 @@ Migration notes: add `portal` to history/prefs/admin-default keys before
 a second portal goes live (fsn alone may collide across portals); add
 session expiry; keep `analyse()`/`withPrefs()` as the read model so the
 API shape does not change.
+
+
+## Alerts (v1.9)
+
+`db.alerts[]` — `{id, userId, fsn, type: at_price|price_drop, price,
+prevPrice, expected, name, brand, qty, at, seen}`. Written only by
+`detectAlerts()` during ingest (price fell vs previous stored price;
+`at_price` = crossed from above own expected to ≤ it, not not-worth;
+else tracked items get `price_drop`; uninterested skipped). Capped at
+1000 entries. Relations: `userId → users.id`, `fsn → products.fsn`
+(name/brand/qty snapshotted so the alert reads well even if the product
+changes). Read/marked-seen only by its owner via `/api/alerts`.
+Derived, not stored: `spark` (last ≤20 history prices) on each deal.
+Admin export (`/api/export`) serialises the whole state document minus
+`sessions`.

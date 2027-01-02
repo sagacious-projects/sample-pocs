@@ -263,3 +263,42 @@ h2{font-size:19px;margin:24px 0 10px}
   75%{transform:translateY(-3px) scale(1.12) rotate(5deg)}}
 @media (prefers-reduced-motion:reduce){
   .atpricebox.celebrate,.atpricebox.celebrate .atpriceicon{animation:none}}
+
+/* v1.9: sort dropdown, sparkline, alerts bell/panel, dark mode */
+.filtergrid{grid-template-columns:2fr 1fr 1fr 1fr}
+@media (max-width:640px){.filtergrid{grid-template-columns:1fr 1fr}
+  .stickybar.stuck .filtergrid{grid-template-columns:1.4fr 1fr 1fr 1fr}}
+.dspark{align-self:center}
+.spark{display:block}
+#bellBtn.has-unseen{border-color:#f59e0b;background:#fffbeb;color:#92400e}
+.alertsbox{background:#fffbeb;border:1px solid #fde68a;border-radius:16px;
+  padding:2px 16px 12px;margin:14px 0}
+.alertsbox h2{display:flex;justify-content:space-between;align-items:center}
+.alertrow{padding:8px 0;border-top:1px solid #fde68a;font-size:14px}
+.alertrow.seen{opacity:.55}
+html[data-theme="dark"] body{background:#111827;color:#e5e7eb}
+html[data-theme="dark"] .sub,html[data-theme="dark"] .meta,
+html[data-theme="dark"] .dcat,html[data-theme="dark"] .qty,
+html[data-theme="dark"] .empty,html[data-theme="dark"] .thresh,
+html[data-theme="dark"] .pageinfo{color:#9ca3af}
+html[data-theme="dark"] .deal{background:#1f2937;border-color:#374151}
+html[data-theme="dark"] .deal:nth-of-type(even){background:#232f42}
+html[data-theme="dark"] .deal:hover{background:#2b3a52}
+html[data-theme="dark"] .controls input[type="search"],
+html[data-theme="dark"] .controls select,
+html[data-theme="dark"] .trackfilter,
+html[data-theme="dark"] .verdictchip,
+html[data-theme="dark"] .pagebtn,
+html[data-theme="dark"] .iconbtn,
+html[data-theme="dark"] button.ghost{background:#1f2937;color:#e5e7eb;border-color:#374151}
+html[data-theme="dark"] .verdictchip.active,
+html[data-theme="dark"] .pagebtn.active{background:#4f46e5;color:#fff}
+html[data-theme="dark"] .stickyinner{background:rgba(17,24,39,.97)}
+html[data-theme="dark"] .waitingbox,html[data-theme="dark"] .alertsbox{background:#292213;border-color:#92600a}
+html[data-theme="dark"] .atpricebox{background:#0b2e22;border-color:#047857}
+html[data-theme="dark"] .modalcard{background:#1f2937;color:#e5e7eb}
+html[data-theme="dark"] .modalinputwrap{background:#111827}
+html[data-theme="dark"] .modalinputwrap input{color:#e5e7eb}
+html[data-theme="dark"] .portal{background:#1f2937;color:#e5e7eb;border-color:#374151}
+html[data-theme="dark"] .portal.active{background:#4f46e5;color:#fff}
+html[data-theme="dark"] #whoami{color:#e5e7eb}

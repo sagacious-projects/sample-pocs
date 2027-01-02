@@ -12,7 +12,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v1.8' });
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v1.9' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -25,7 +25,7 @@ const SCAN_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const SCAN_STALE_MS = 6 * 60 * 60 * 1000;
 const LOG_MAX = 300;
 const HISTORY_MAX = 200; // points kept per product
-const INGEST_TOKEN = process.env.INGEST_TOKEN || ''; // optional; unset = open (POC)
+const INGEST_TOKEN = process.env.INGEST_TOKEN || ''; // if set, ingest requires x-ingest-token
 // Same Google OAuth client/origin as the gateway (env is shared by mounts).
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const ADMIN_EMAIL = 'nithin.krishna.t@gmail.com';
@@ -63,6 +63,7 @@ function ensureShape() {
   db.sessions ||= {};  // token -> userId
   db.prefs ||= {};     // userId -> fsn -> {expectedPrice,notWorth,tracked,uninterested,updatedAt}
   db.adminDefaults ||= {}; // fsn -> {expectedPrice,notWorth,updatedAt} (admin-set)
+  db.alerts ||= [];    // [{id,userId,fsn,type,price,prevPrice,expected,at,seen}]
   db.lastScanAt ||= null;
   db.lastScanSource ||= null;
 }
@@ -132,7 +133,7 @@ function analyse(p) {
   if (!prices.length) {
     return { ...p, off, verdict: off >= 50 ? 'good' : 'ok', inflatedMrp: false,
       thresholdPrice: null, expectedPrice: null, historyPoints: 0,
-      historyMin: null, historyMedian: null };
+      historyMin: null, historyMedian: null, spark: [] };
   }
   const min = Math.min(...prices), med = median(prices);
   const thresholdPrice = r2(Math.max(min * 1.05, med * 0.85));
@@ -145,20 +146,51 @@ function analyse(p) {
   else if (p.price <= thresholdPrice || p.price <= med * 0.9) verdict = 'good';
   else verdict = 'ok';
   return { ...p, off, verdict, inflatedMrp, thresholdPrice, expectedPrice,
-    historyPoints: prices.length, historyMin: r2(min), historyMedian: r2(med) };
+    historyPoints: prices.length, historyMin: r2(min), historyMedian: r2(med),
+    spark: prices.slice(-20) }; // last <=20 prices for UI sparkline
 }
 
 // ---- Ingest / scan ----
+function detectAlerts(changed, t) {
+  // Per-user alerts on price transitions: at_price (crossed to <= own
+  // expected) takes precedence; otherwise tracked price_drop. In-app
+  // only: the gateway service has no Gmail env (that lives on the
+  // Collecting Forms service), so no email is sent.
+  let created = 0;
+  for (const [fsn, prevPrice] of changed) {
+    const prod = db.products[fsn];
+    if (!prod || prevPrice == null || prod.price >= prevPrice) continue;
+    for (const [userId, prefs] of Object.entries(db.prefs)) {
+      const pref = prefs?.[fsn];
+      if (!pref || pref.uninterested) continue;
+      const exp = pref.expectedPrice ?? null;
+      const atPrice = exp != null && !pref.notWorth &&
+        prevPrice > exp && prod.price <= exp;
+      if (!atPrice && !pref.tracked) continue;
+      db.alerts.push({ id: crypto.randomUUID(), userId, fsn,
+        type: atPrice ? 'at_price' : 'price_drop',
+        price: prod.price, prevPrice, expected: exp,
+        name: prod.name, brand: prod.brand, qty: prod.qty,
+        at: t, seen: false });
+      created++;
+    }
+  }
+  if (db.alerts.length > 1000) db.alerts = db.alerts.slice(-1000);
+  if (created) log('info', `alerts: ${created} created`, 'alert');
+  return created;
+}
 function ingestRows(rows, portal = 'firstclub', source = 'ingest', at = null) {
   const t = at || new Date().toISOString();
   const day = t.slice(0, 10);
   let added = 0, updated = 0, points = 0;
+  const changed = new Map(); // fsn -> price before this ingest
   for (const r of rows || []) {
     const fsn = String(r.fsn || '').trim();
     const price = Number(r.price), mrp = Number(r.mrp);
     if (!fsn || !(price > 0) || !(mrp > 0)) continue;
     const off = r.off != null ? Number(r.off) : Math.round((1 - price / mrp) * 100);
     const existing = db.products[fsn];
+    if (existing && !changed.has(fsn)) changed.set(fsn, existing.price);
     db.products[fsn] = {
       fsn, portal: r.portal || portal,
       brand: String(r.brand || ''), name: String(r.name || ''),
@@ -175,11 +207,12 @@ function ingestRows(rows, portal = 'firstclub', source = 'ingest', at = null) {
       points++;
     }
   }
+  const alertsCreated = detectAlerts(changed, t);
   db.lastScanAt = t; db.lastScanSource = source;
   log('info', `ingest (${source}): ${added} new, ${updated} updated, ` +
     `${points} history points, ${Object.keys(db.products).length} products total`);
   save();
-  return { added, updated, points, total: Object.keys(db.products).length, at: t };
+  return { added, updated, points, alertsCreated, total: Object.keys(db.products).length, at: t };
 }
 
 function walk(o, fn) {
@@ -374,7 +407,7 @@ function dealsQuery(url, user = null) {
   // Pagination: 100 items/page max (landing page was one huge scroll).
   const limit = Math.min(Math.max(Math.floor(Number(url.searchParams.get('limit') || 100)) || 100, 1), 100);
   const pageParam = Math.floor(Number(url.searchParams.get('page') || 1)) || 1;
-  const sort = url.searchParams.get('sort') || 'off';
+  const sort = url.searchParams.get('sort') || 'relevance';
   const trackedOnly = ['1', 'true'].includes(url.searchParams.get('tracked') || '') ||
     ['1', 'true'].includes(url.searchParams.get('trackedOnly') || '');
   // Uninterested items are hidden from every list unless explicitly shown
@@ -415,15 +448,21 @@ function dealsQuery(url, user = null) {
       && (!verdict || p.verdict === verdict)
       && (!q || `${p.brand} ${p.name} ${p.cat}`.toLowerCase().includes(q)));
   const rank = { steal: 0, good: 1, ok: 2, inflated: 3 };
-  rows.sort(atPriceOnly
-    // Biggest saving vs expected first (most negative diff %).
+  const nullLast = v => v == null ? Infinity : v;
+  const sorts = {
+    relevance: (a, b) => rank[a.verdict] - rank[b.verdict] || b.off - a.off,
+    off: (a, b) => b.off - a.off, // legacy
+    verdict: (a, b) => rank[a.verdict] - rank[b.verdict] || b.off - a.off,
+    discount: (a, b) => b.off - a.off,
+    saving: (a, b) => nullLast(a.diffFromExpectedPct) - nullLast(b.diffFromExpectedPct),
+    closest: (a, b) => nullLast(a.diffFromExpectedPct == null ? null : Math.abs(a.diffFromExpectedPct))
+      - nullLast(b.diffFromExpectedPct == null ? null : Math.abs(b.diffFromExpectedPct)),
+    price_asc: (a, b) => a.price - b.price,
+    price_desc: (a, b) => b.price - a.price,
+  };
+  rows.sort(atPriceOnly || waitingOnly
     ? (a, b) => a.diffFromExpectedPct - b.diffFromExpectedPct
-    : waitingOnly
-    // Closest to target first (smallest % above expected).
-    ? (a, b) => a.diffFromExpectedPct - b.diffFromExpectedPct
-    : sort === 'verdict'
-    ? (a, b) => rank[a.verdict] - rank[b.verdict] || b.off - a.off
-    : (a, b) => b.off - a.off);
+    : sorts[sort] || sorts.relevance);
   const categories = [...new Set(Object.values(db.products)
     .filter(p => p.portal === portal).map(p => p.cat))].sort();
   const count = rows.length;
@@ -507,6 +546,35 @@ async function handle(req, res, basePath = '') {
         }
         return send(res, 400, { error: 'Expected {fsn, expectedPrice?, tracked?, uninterested?}' });
       }
+      if (parts[1] === 'alerts' && req.method === 'GET') {
+        if (!user) return send(res, 401, { error: 'Sign in first' });
+        const mine = db.alerts.filter(a => a.userId === user.id).slice(-100).reverse();
+        return send(res, 200, { alerts: mine,
+          unseen: mine.filter(a => !a.seen).length });
+      }
+      if (parts[1] === 'alerts' && parts[2] === 'seen' && req.method === 'POST') {
+        if (!user) return send(res, 401, { error: 'Sign in first' });
+        const b = await readBody(req).catch(() => ({}));
+        const ids = Array.isArray(b.ids) ? new Set(b.ids) : null;
+        let marked = 0;
+        for (const a of db.alerts)
+          if (a.userId === user.id && !a.seen && (!ids || ids.has(a.id))) {
+            a.seen = true; marked++;
+          }
+        save();
+        return send(res, 200, { ok: true, marked });
+      }
+      if (parts[1] === 'export' && req.method === 'GET') {
+        if (!user) return send(res, 401, { error: 'Sign in first' });
+        if (user.role !== 'admin') return send(res, 403, { error: 'Admin only' });
+        // Backup of whole state minus session tokens (never exported).
+        const { sessions, ...state } = db;
+        res.writeHead(200, { 'Content-Type': 'application/json', ...SEC_HEADERS,
+          'Content-Disposition': 'attachment; filename="deals-scanner-export-' +
+            new Date().toISOString().slice(0, 10) + '.json"' });
+        return res.end(JSON.stringify({ exportedAt: new Date().toISOString(),
+          app: 'deals-scanner', version: 'v1.9', state }, null, 2));
+      }
       if (parts[1] === 'portals' && req.method === 'GET')
         return send(res, 200, { portals: PORTALS, lastScanAt: db.lastScanAt,
           lastScanSource: db.lastScanSource,
@@ -530,8 +598,14 @@ async function handle(req, res, basePath = '') {
         return send(res, 200, await scan());
       }
       if (parts[1] === 'ingest' && req.method === 'POST') {
-        if (INGEST_TOKEN && req.headers['x-ingest-token'] !== INGEST_TOKEN)
-          return send(res, 401, { error: 'Bad ingest token' });
+        if (!INGEST_TOKEN)
+          log('warn', 'ingest accepted without INGEST_TOKEN (env unset) — set it to lock ingest');
+        else {
+          const given = Buffer.from(String(req.headers['x-ingest-token'] || ''));
+          const want = Buffer.from(INGEST_TOKEN);
+          if (given.length !== want.length || !crypto.timingSafeEqual(given, want))
+            return send(res, 401, { error: 'Bad ingest token' });
+        }
         const b = await readBody(req);
         const rows = Array.isArray(b) ? b : b.rows;
         if (!Array.isArray(rows)) return send(res, 400, { error: 'Expected {rows:[...]}' });

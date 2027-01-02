@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v1.8**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v1.9**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -147,11 +147,14 @@ scraping the UI. Base path is `/deals-scanner` on the gateway, empty standalone.
 | `GET /api/prefs` | Login required: `{user, prefs, adminDefaults}` |
 | `PUT /api/prefs` | Login required: `{fsn, expectedPrice?, tracked?, uninterested?}` (0 = not worth → ₹1; `null` clears) or bulk `{prefs:{fsn:{...}}}` |
 | `GET /api/portals` | Portals + enabled flags, product count, last scan |
-| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&page=1&limit=100&sort=off\|verdict&tracked=1&showUninterested=1&waiting=1&includeWaiting=1&atPrice=1&excludeAtPrice=1` | Paginated deals (100/page max: `limit` default/max 100, `page` default 1, clamped to range; response carries `count`/`total`, `page`, `pages`, `limit`, `returned`) with verdict/threshold/history stats + category list; the viewer's uninterested items are excluded unless `showUninterested=1`; for a signed-in viewer, waiting-for-price items (above the viewer's **own** expected price, not not-worth; admin-suggested-only items stay in Deals) are excluded unless `waiting=1` (only those, closest-to-target % first) or `includeWaiting=1`; `atPrice=1` returns only items at/below the viewer's own expected price (not not-worth, biggest saving % first), and `excludeAtPrice=1` drops those from a list (used by the Steal-deals section; they remain in the main Deals list); each deal also carries `userExpectedPrice` (**own only**, `null` if the viewer set none), `adminSuggestedPrice` + `adminNotWorth` (the admin's separate label, included even when signed out), `expectedSource` (`own`/`admin`/`null` — which one the row headlines), `notWorth` (own only), `tracked`, `uninterested`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (all three own-only, `null` without an own expected price) |
+| `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&page=1&limit=100&sort=relevance\|saving\|discount\|price_asc\|price_desc\|closest&tracked=1&showUninterested=1&waiting=1&includeWaiting=1&atPrice=1&excludeAtPrice=1` | Paginated deals (100/page max: `limit` default/max 100, `page` default 1, clamped to range; response carries `count`/`total`, `page`, `pages`, `limit`, `returned`) with verdict/threshold/history stats + category list; the viewer's uninterested items are excluded unless `showUninterested=1`; for a signed-in viewer, waiting-for-price items (above the viewer's **own** expected price, not not-worth; admin-suggested-only items stay in Deals) are excluded unless `waiting=1` (only those, closest-to-target % first) or `includeWaiting=1`; `atPrice=1` returns only items at/below the viewer's own expected price (not not-worth, biggest saving % first), and `excludeAtPrice=1` drops those from a list (used by the Steal-deals section; they remain in the main Deals list); each deal also carries `userExpectedPrice` (**own only**, `null` if the viewer set none), `adminSuggestedPrice` + `adminNotWorth` (the admin's separate label, included even when signed out), `expectedSource` (`own`/`admin`/`null` — which one the row headlines), `notWorth` (own only), `tracked`, `uninterested`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (all three own-only, `null` without an own expected price) |
 | `GET /api/products/:fsn` | One product (analysed, with prefs fields) + full price history |
+| `GET /api/alerts` | Signed-in: own price alerts (newest first) + `unseen` count. Created on ingest: `at_price` when price crosses to ≤ own expected, else `price_drop` for tracked items. In-app only (🔔 bell) — gateway has no Gmail env, so no email |
+| `POST /api/alerts/seen` | Signed-in: mark own alerts seen (`{ids:[...]}` or all) |
+| `GET /api/export` | **Admin only**: download whole state JSON backup (session tokens excluded). Button in admin Logs tab |
 | `GET /api/logs?limit=` | **Admin only** (401 signed out, 403 non-admin): recent logs |
 | `POST /api/scan` | Trigger a FirstClub scan now |
-| `POST /api/ingest` | `{rows:[{fsn,brand,name,qty,cat,mrp,price,off?,stock?}], portal?, source?, at?}` — appends history; optional `x-ingest-token` if `INGEST_TOKEN` set |
+| `POST /api/ingest` | `{rows:[{fsn,brand,name,qty,cat,mrp,price,off?,stock?}], portal?, source?, at?}` — appends history; **requires `x-ingest-token` header when `INGEST_TOKEN` env is set (401 otherwise)**; if unset, ingest is open and a warning is logged — set the env on the gateway and send the header from the scanner |
 
 Example: `GET /deals-scanner/api/deals?category=Munchies%20%26%20Snacks&minOff=50&verdict=steal`
 
@@ -222,7 +225,7 @@ components — then vendor it locally rather than adding a CDN/build.
 | `DATABASE_URL` | Neon Postgres (gateway service env; unset = local JSON) |
 | `GOOGLE_CLIENT_ID` | Gateway OAuth Web client ID (shared env; unset = sign-in disabled) |
 | `DEALS_STATE_TABLE` | Override state table (default `app_state_deals`) |
-| `INGEST_TOKEN` | Optional shared secret for `POST /api/ingest` |
+| `INGEST_TOKEN` | Shared secret for `POST /api/ingest` (header `x-ingest-token`); unset = open + warning log. Parent to set on gateway + scanner |
 | `PORT` | Listen port (standalone) |
 
 No new Render service, OAuth client or database: mounted in
@@ -238,3 +241,23 @@ state table). Bump gateway + this footer on deploy and verify live.
 - Alerts ("tell me when a tracked item drops to/below my expected price")
 - Price-history sparkline per product in the UI
 - Prune history/state size if the catalog grows (whole-state JSONB)
+
+
+## v1.9 additions
+
+- **Price alerts** (in-app 🔔 bell + panel, unseen count, mark seen):
+  created during ingest per user — `at_price` on crossing to/below the
+  user's own expected price, otherwise `price_drop` for tracked items.
+  No email: Gmail env exists only on the Collecting Forms service, not
+  the gateway.
+- **Sparkline**: each deal carries `spark` (last ≤20 history prices);
+  UI renders a small inline SVG (green if down, red if up).
+- **Sort dropdown**: relevance (default), biggest saving vs expected,
+  discount %, price low→high / high→low, closest to expected
+  (`sort=` API param; `off`/`verdict` kept as legacy values).
+- **INGEST_TOKEN enforced** when set (timing-safe compare, 401);
+  warning logged while unset.
+- **Admin export**: `GET /api/export` JSON backup download (no sessions).
+- **Category emoji icons**, **dark-mode toggle** (🌙/☀️, persisted in
+  `localStorage` `deals-theme`), **keyboard**: `/` focuses search,
+  `Esc` clears it.
