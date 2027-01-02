@@ -35,7 +35,8 @@ function displayName(p) {
   }
   return rest ? `${brand} ${rest}` : brand;
 }
-let waitingOpen = false; // Waiting section starts collapsed; remember toggle
+let waitingOpen = false; // Waiting starts collapsed; remember toggle
+let stealsOpen = true; // Steals collapsible too, but expanded by default
 const atPriceSeen = new Set(); // celebrate only newly-seen at-price items
 let portal = 'firstclub';
 let me = null;
@@ -287,6 +288,23 @@ function pagerHtml(d) {
     <span class="pageinfo">Page ${d.page} of ${d.pages}</span>`;
 }
 
+// Page change: land at the top of the Deals list, just below the
+// (visible) sticky bar — not page top, not under the bar. The bar is
+// forced visible and auto-hide is suppressed during the smooth scroll
+// so it doesn't slide away mid-journey and leave a gap.
+let suppressBarHideUntil = 0;
+function stickyOffset() {
+  const inner = document.querySelector('.stickyinner');
+  return (inner ? inner.offsetHeight : 0) + 12;
+}
+function scrollToDealsTop() {
+  const bar = $('#stickyBar');
+  if (bar) bar.classList.remove('bar-hidden');
+  suppressBarHideUntil = Date.now() + 900;
+  const el = $('#deals');
+  const y = el.getBoundingClientRect().top + window.scrollY - stickyOffset();
+  window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+}
 let loadSeq = 0; // ignore stale responses (fast typing/scrolling)
 let lastCategories = '';
 async function loadDeals(scrollToDeals = false) {
@@ -350,21 +368,26 @@ async function loadDeals(scrollToDeals = false) {
     ? `<h2>⭐ Tracked (${tracked.count})</h2>` + tracked.deals.map(row).join('')
     : '';
   $('#waiting').innerHTML = waiting?.deals.length
-    ? `<details class="waitingbox" id="waitingBox"${waitingOpen ? ' open' : ''}>` +
-      `<summary><span class="waitingtitle">🎯 Waiting for your price (${waiting.count}` +
+    ? `<details class="collapsebox waitingbox" id="waitingBox"${waitingOpen ? ' open' : ''}>` +
+      `<summary><span class="collapsetitle">🎯 Waiting for your price (${waiting.count}` +
       (waiting.returned < waiting.count ? `, showing ${waiting.returned}` : '') +
-      ')</span><span class="waitingstate" aria-hidden="true">' +
+      ')</span><span class="collapsestate" aria-hidden="true">' +
       '<span class="state-closed">Collapsed</span>' +
       '<span class="state-open">Expanded</span>' +
-      '<span class="waitingchevron">▸</span></span></summary>' +
+      '<span class="collapsechevron">▸</span></span></summary>' +
       '<p class="empty">Above your expected price — they move into ✅ At your price once the price drops to it.</p>' +
       waiting.deals.map(row).join('') + '</details>'
     : '';
   const steals = stealsRes?.deals || [];
   $('#steals').innerHTML = steals.length
-    ? `<h2>🔥 Steal deals (${stealsRes.count}` +
+    ? `<details class="collapsebox stealsbox" id="stealsBox"${stealsOpen ? ' open' : ''}>` +
+      `<summary><span class="collapsetitle">🔥 Steal deals (${stealsRes.count}` +
       (stealsRes.returned < stealsRes.count ? `, showing ${stealsRes.returned}` : '') +
-      ')</h2>' + steals.map(row).join('') : '';
+      ')</span><span class="collapsestate" aria-hidden="true">' +
+      '<span class="state-closed">Collapsed</span>' +
+      '<span class="state-open">Expanded</span>' +
+      '<span class="collapsechevron">▸</span></span></summary>' +
+      steals.map(row).join('') + '</details>' : '';
   const from = d.count ? (d.page - 1) * d.limit + 1 : 0;
   const to = (d.page - 1) * d.limit + d.returned;
   $('#deals').innerHTML = d.deals.length
@@ -373,8 +396,7 @@ async function loadDeals(scrollToDeals = false) {
     : '<p class="empty">No deals match. Try a wider filter, or run a scan.</p>';
   $('#pagerTop').innerHTML = pagerHtml(d);
   $('#pagerBottom').innerHTML = pagerHtml(d);
-  if (scrollToDeals)
-    $('#deals').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scrollToDeals) scrollToDealsTop();
   else if (window.scrollY !== keepScrollY)
     window.scrollTo(0, keepScrollY); // undo any anchoring jump
 }
@@ -647,10 +669,11 @@ $('#logsBtn').onclick = loadLogs;
 $('#tabDealsBtn').onclick = () => showTab('deals');
 $('#tabLogsBtn').onclick = () => showTab('logs');
 
-// Remember Waiting open/closed across re-renders (toggle doesn't bubble,
+// Remember Waiting/Steals open/closed across re-renders (toggle doesn't bubble,
 // so listen in capture phase).
 document.addEventListener('toggle', e => {
   if (e.target.id === 'waitingBox') waitingOpen = e.target.open;
+  if (e.target.id === 'stealsBox') stealsOpen = e.target.open;
 }, true);
 // Enter in search blurs it, so a still-focused input can't pull the
 // scroll position back to the top while browsing results.
@@ -664,18 +687,50 @@ $('#q').addEventListener('keydown', e => {
 // the focused search input — scrolling after a search jumped to top.
 const stickyBar = $('#stickyBar'), stickySentinel = $('#stickySentinel');
 if (stickyBar && stickySentinel && 'IntersectionObserver' in window) {
+  const syncStickyOffset = () =>
+    document.documentElement.style.setProperty(
+      '--sticky-offset', stickyOffset() + 'px');
   new IntersectionObserver(([e]) => {
     const stuck = !e.isIntersecting && e.boundingClientRect.top < 0;
     if (stuck === stickyBar.classList.contains('stuck')) return;
     if (stuck) stickyBar.style.height = stickyBar.offsetHeight + 'px';
     stickyBar.classList.toggle('stuck', stuck);
-    if (!stuck) stickyBar.style.height = '';
+    if (!stuck) {
+      stickyBar.style.height = '';
+      stickyBar.classList.remove('bar-hidden');
+    }
+    syncStickyOffset();
   }).observe(stickySentinel);
+  // Hide on scroll-down / show on scroll-up (v2.1): only the inner bar
+  // slides (transform), outer height stays locked, so no layout shift
+  // or jump. Small delta threshold avoids flicker; never hide while
+  // focus is inside the bar (typing in search) or during a page-change
+  // scroll; always show near the top.
+  let lastScrollY = window.scrollY, scrollTicking = false;
+  window.addEventListener('scroll', () => {
+    if (scrollTicking) return;
+    scrollTicking = true;
+    requestAnimationFrame(() => {
+      scrollTicking = false;
+      const y = window.scrollY, dy = y - lastScrollY;
+      if (Math.abs(dy) < 8) return;
+      lastScrollY = y;
+      if (!stickyBar.classList.contains('stuck') || y < 120 ||
+          Date.now() < suppressBarHideUntil ||
+          stickyBar.contains(document.activeElement)) {
+        stickyBar.classList.remove('bar-hidden');
+        return;
+      }
+      stickyBar.classList.toggle('bar-hidden', dy > 0);
+    });
+  }, { passive: true });
   // A resize while unstuck needs no lock; while stuck keep the locked
   // height (flow stability beats exactness) until back at the top.
   window.addEventListener('resize', () => {
     if (!stickyBar.classList.contains('stuck')) stickyBar.style.height = '';
+    syncStickyOffset();
   });
+  syncStickyOffset();
 }
 
 initAuth().then(() => { loadPortals(); loadDeals(); }); // logs load on admin tab open

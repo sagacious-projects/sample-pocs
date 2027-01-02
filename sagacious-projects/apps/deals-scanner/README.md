@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v2.0**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v2.1**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -181,7 +181,13 @@ is locked while stuck so compacting never changes document flow height —
 v1.4 scroll-jump fix: previously scrolling after typing a search jumped
 back to the top via sentinel re-triggering + scroll anchoring to the
 focused search input; re-renders also preserve scroll position, stale
-search responses are ignored, and Enter blurs the search box),
+search responses are ignored, and Enter blurs the search box; v2.1:
+the stuck bar **hides on scroll-down and reappears on scroll-up**
+(transform-only slide of the inner bar, outer height stays locked so
+nothing shifts; never hides while focus is inside it or near the top),
+section headings carry a dynamic `scroll-margin-top` matching the bar
+height, and page changes smooth-scroll to the top of the Deals list
+just below the visible bar instead of landing mid-screen),
 **✅ At your price** green section first (signed-in, own expected met,
 not collapsible, gentle pulse/glow + 🎉 bounce once for newly-met
 items, reduced-motion safe; excluded from Steal deals, kept in Deals),
@@ -193,7 +199,9 @@ by default, in a distinct light-amber rounded box whose summary row
 carries a **"Collapsed ▸" / "Expanded ▾"** pill on the right (chevron
 rotates on open, hover darkens box + pill) so the state is obvious;
 open state remembered across re-renders), **🔥 Steal deals** section
-(own small query, top 20), deals **paginated 100/page** with compact
+(own small query, top 20; collapsible like Waiting in a distinct
+light-orange rounded box with the same Collapsed/Expanded pill, but
+**expanded by default**; open state remembered across re-renders), deals **paginated 100/page** with compact
 Prev/Next + page-number pager after the header/filters and below the list (resets to
 page 1 on any filter/search/portal change, scrolls to the top of the
 deals list on page change),
@@ -278,3 +286,16 @@ state table). Bump gateway + this footer on deploy and verify live.
   = no email, alerts remain un-emailed. Failures are logged.
 - **Admin test email**: `POST /api/alerts/test-email` (admin only)
   sends a test message to the admin to verify Gmail env on the gateway.
+
+## v2.1 additions
+
+- **Sticky bar hide/show**: stuck filter+pager bar slides away on
+  scroll-down and back on scroll-up (transform-only, no layout shift;
+  suppressed near the top, while focus is inside the bar, and during
+  page-change scrolling).
+- **Page-change scroll**: lands at the top of the Deals list just
+  below the visible sticky bar; headings use a dynamic
+  `--sticky-offset` scroll-margin so they are never covered.
+- **Steal deals collapsible**: light-orange rounded box with
+  Collapsed/Expanded pill, expanded by default, state remembered
+  across re-renders (Waiting remains collapsed by default).

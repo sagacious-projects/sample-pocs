@@ -141,7 +141,13 @@ h2{font-size:19px;margin:24px 0 10px}
 .stickybar{position:sticky;top:0;z-index:30;margin:0 -20px;
   overflow-anchor:none}
 .stickyinner{background:rgba(250,250,250,.97);padding:2px 20px 0;
-  border-bottom:1px solid transparent}
+  border-bottom:1px solid transparent;
+  transition:transform .25s ease,opacity .25s ease}
+/* Hide-on-scroll-down / show-on-scroll-up: transform only, outer
+   height locked in app.js, so hiding never shifts page content. */
+.stickybar.bar-hidden .stickyinner{transform:translateY(-110%);
+  opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.stickyinner{transition:none}}
 .stickybar.stuck{pointer-events:none}
 .stickybar.stuck .stickyinner{pointer-events:auto;
   border-bottom-color:#e8e8ec;box-shadow:0 6px 16px rgba(0,0,0,.08)}
@@ -160,33 +166,34 @@ h2{font-size:19px;margin:24px 0 10px}
 .stickybar.stuck .pager{margin:6px 0}
 .stickybar.stuck .pagebtn{padding:4px 11px;font-size:13px}
 /* Anchor/scroll targets clear the sticky bar. */
-#atprice,#tracked,#waiting,#steals,#deals{scroll-margin-top:150px}
+#atprice,#tracked,#waiting,#steals,#deals,
+#dealsTab h2{scroll-margin-top:var(--sticky-offset,150px)}
 /* Waiting-for-price: collapsible, collapsed by default. A distinct
    light-amber rounded box + a "Collapsed ▸ / Expanded ▾" pill on the
    right make the state obvious at a glance (a bare ▸ after the title
    was easy to miss); the chevron rotates as it opens. */
-.waitingbox{background:#fffbeb;border:1px solid #fde68a;border-radius:16px;
-  padding:2px 16px 10px;margin:24px 0 10px;
+.collapsebox{border-radius:16px;padding:2px 16px 10px;margin:24px 0 10px;
   transition:background .2s,border-color .2s,box-shadow .2s}
+.waitingbox{background:#fffbeb;border:1px solid #fde68a}
 .waitingbox:hover{border-color:#fcd34d;box-shadow:0 2px 10px rgba(217,119,6,.12)}
 .waitingbox[open]{background:#fffdf5;border-color:#fcd34d}
-.waitingbox>summary{display:flex;align-items:center;justify-content:space-between;
+.collapsebox>summary{display:flex;align-items:center;justify-content:space-between;
   gap:12px;padding:12px 0;cursor:pointer;list-style:none;border-radius:10px}
-.waitingbox>summary::-webkit-details-marker{display:none}
+.collapsebox>summary::-webkit-details-marker{display:none}
 .waitingbox>summary:focus-visible{outline:2px solid #f59e0b;outline-offset:2px}
-.waitingtitle{font-size:19px;font-weight:700}
-.waitingstate{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;
+.collapsetitle{font-size:19px;font-weight:700}
+.collapsestate{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;
   font-size:12px;font-weight:600;color:#92400e;background:#fef3c7;
   border:1px solid #fde68a;border-radius:999px;padding:4px 11px;
   transition:background .2s,border-color .2s}
-.waitingbox>summary:hover .waitingstate{background:#fde68a;border-color:#fcd34d}
-.waitingchevron{display:inline-block;font-size:13px;line-height:1;
+.waitingbox>summary:hover .collapsestate{background:#fde68a;border-color:#fcd34d}
+.collapsechevron{display:inline-block;font-size:13px;line-height:1;
   transition:transform .25s ease}
-.waitingbox[open] .waitingchevron{transform:rotate(90deg)}
-.waitingstate .state-open{display:none}
-.waitingbox[open] .state-open{display:inline}
-.waitingbox[open] .state-closed{display:none}
-.waitingbox .empty{margin:0 0 8px}
+.waitingbox[open] .collapsechevron{transform:rotate(90deg)}
+.collapsestate .state-open{display:none}
+.collapsebox[open] .state-open{display:inline}
+.collapsebox[open] .state-closed{display:none}
+.collapsebox .empty{margin:0 0 8px}
 @media (max-width:640px){
   /* Stuck on mobile: keep search+category+discount in one compact row
      instead of search full-width, so the bar stays short. */
@@ -302,3 +309,14 @@ html[data-theme="dark"] .modalinputwrap input{color:#e5e7eb}
 html[data-theme="dark"] .portal{background:#1f2937;color:#e5e7eb;border-color:#374151}
 html[data-theme="dark"] .portal.active{background:#4f46e5;color:#fff}
 html[data-theme="dark"] #whoami{color:#e5e7eb}
+
+/* Steal deals (v2.1): collapsible like Waiting, expanded by default,
+   distinct light-orange box + Collapsed/Expanded pill. */
+.stealsbox{background:#fff7ed;border:1px solid #fed7aa}
+.stealsbox:hover{border-color:#fdba74;box-shadow:0 2px 10px rgba(234,88,12,.12)}
+.stealsbox[open]{background:#fffbf5;border-color:#fdba74}
+.stealsbox>summary:focus-visible{outline:2px solid #f97316;outline-offset:2px}
+.stealsbox .collapsestate{color:#9a3412;background:#ffedd5;border-color:#fed7aa}
+.stealsbox>summary:hover .collapsestate{background:#fed7aa;border-color:#fdba74}
+html[data-theme="dark"] .stealsbox{background:#2b1a0d;border-color:#9a4a12}
+html[data-theme="dark"] .stealsbox[open]{background:#33200f}
