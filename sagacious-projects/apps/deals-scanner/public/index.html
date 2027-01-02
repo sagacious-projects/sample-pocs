@@ -121,7 +121,27 @@
   </div>
 </div>
 
-<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v2.1</footer>
+<!-- Sign-in modal (v2.2): signed-out ★/👎/✏️ opens this in place
+     instead of toasting + scrolling to the header (invisible on
+     mobile). app.js moves the real Google button/fallback into
+     #signinSlot while open (fresh renderButton — moving the header
+     iframe would reload it) and scroll never moves. -->
+<div class="modalbackdrop signinbackdrop" id="signinBackdrop" hidden>
+  <div class="modalcard signincard" role="dialog" aria-modal="true"
+    aria-labelledby="signinTitle" aria-describedby="signinText">
+    <span class="modaltag">🔐 Sign in needed</span>
+    <h2 class="modaltitle" id="signinTitle">Sign in to continue</h2>
+    <p class="modalmeta" id="signinText"></p>
+    <div class="signinslot" id="signinSlot"></div>
+    <p class="modalnote">Browsing stays public — sign-in only saves your
+      tracked items, uninterested items and expected prices to your account.</p>
+    <div class="modalbtns">
+      <button type="button" class="modalcancel" id="signinCancel">Not now</button>
+    </div>
+  </div>
+</div>
+
+<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v2.2</footer>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

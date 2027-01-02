@@ -65,9 +65,11 @@ function sparkline(p) {
     <polyline points="${xy}" fill="none" stroke="${down ? '#15803d' : '#b91c1c'}"
       stroke-width="2" stroke-linejoin="round"/></svg>`;
 }
-function toast(msg) {
+let toastTimer;
+function toast(msg, ms = 3600) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2600);
+  clearTimeout(toastTimer); // a second toast gets its full time
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // ---- Auth ----
@@ -82,7 +84,7 @@ async function handleGoogleCredential(resp) {
     body: JSON.stringify({ credential: resp.credential }) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) return toast(data.error || 'Sign-in failed');
-  me = data; renderAuth(); loadDeals();
+  me = data; closeSigninModal(false); renderAuth(); loadDeals();
   toast(`Signed in as ${me.email}${me.role === 'admin' ? ' (admin)' : ''}`);
 }
 function loadGsiScript() {
@@ -204,10 +206,86 @@ $('#logout').onclick = async () => {
   await fetch(BASE + '/api/auth/logout', { method: 'POST' });
   location.href = BASE + '/?fresh=' + Date.now();
 };
-function needLogin() {
-  toast('Sign in with Google to track items, hide uninterested ones and set expected prices');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+// Signed-out ★/👎/✏️ (v2.2): open a sign-in modal where the user
+// already is. The old flow toasted at the bottom and smooth-scrolled
+// to the header, so on mobile the text flashed by and was gone before
+// the sign-in button arrived. Now: no scroll at all (scroll position
+// is preserved), a fresh Google button is rendered inside the modal
+// and highlighted (moving the header button's iframe would reload
+// it; the plain fallback button is moved instead when GSI hasn't
+// rendered), and focus returns to the tapped button
+// (preventScroll, so focusing can't jump the page either).
+let signinReturnFocus = null;
+function restoreSigninButtons() {
+  const fallback = $('#googleFallback');
+  fallback.classList.remove('signin-highlight');
+  if (fallback.parentElement === $('#signinSlot'))
+    document.querySelector('.headright')
+      .insertBefore(fallback, $('#logout')); // back to its header spot
+  $('#signinSlot').innerHTML = ''; // drop the modal's Google button
 }
+function closeSigninModal(restoreFocus = true) {
+  if ($('#signinBackdrop').hidden) return;
+  $('#signinBackdrop').hidden = true;
+  restoreSigninButtons();
+  if (restoreFocus) signinReturnFocus?.focus?.({ preventScroll: true });
+  signinReturnFocus = null;
+}
+function needLogin(action = 'do that', returnFocus) {
+  signinReturnFocus = returnFocus || document.activeElement;
+  $('#signinText').textContent =
+    `Sign in with Google to ${action}. You'll stay right here — ` +
+    'nothing moves and no deals are lost.';
+  const slot = $('#signinSlot');
+  slot.innerHTML = '';
+  if (initializeGsi()) {
+    const btn = document.createElement('div');
+    btn.className = 'signin-highlight';
+    slot.appendChild(btn);
+    try {
+      google.accounts.id.renderButton(btn,
+        { theme: 'outline', size: 'large', text: 'signin_with' });
+    } catch { btn.remove(); }
+  }
+  if (!gsiRendered) { // GSI blocked/not loaded: fallback button instead
+    $('#googleFallback').classList.add('signin-highlight');
+    slot.appendChild($('#googleFallback')); // plain button: safe to move
+  }
+  renderAuth(); // correct hidden state for whichever button applies
+  // If the modal's Google button never materialises (blocked GSI),
+  // swap in the fallback so the modal is never a dead end.
+  setTimeout(() => {
+    if (me || $('#signinBackdrop').hidden ||
+        slot.querySelector('iframe, #googleFallback')) return;
+    const fallback = $('#googleFallback');
+    fallback.classList.add('signin-highlight');
+    slot.appendChild(fallback);
+    fallback.hidden = false;
+  }, 900);
+  $('#signinBackdrop').hidden = false;
+  const target = !$('#googleFallback').hidden
+    ? $('#googleFallback') : $('#signinCancel');
+  target.focus({ preventScroll: true });
+}
+$('#signinCancel').onclick = () => closeSigninModal();
+$('#signinBackdrop').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeSigninModal(); // backdrop only
+});
+document.addEventListener('keydown', e => {
+  if ($('#signinBackdrop').hidden) return;
+  if (e.key === 'Escape') return closeSigninModal();
+  if (e.key !== 'Tab') return;
+  // Keep Tab focus inside the dialog.
+  const els = [...document.querySelectorAll(
+    '#signinBackdrop button:not([hidden])')];
+  if (!els.length) return;
+  const first = els[0], last = els[els.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault(); last.focus({ preventScroll: true });
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault(); first.focus({ preventScroll: true });
+  }
+});
 
 // ---- Deals ----
 function expectedLine(p) {
@@ -551,7 +629,11 @@ document.addEventListener('click', async (e) => {
   const uninterest = e.target.closest('.uninterestBtn');
   const edit = e.target.closest('.editBtn');
   if (!track && !uninterest && !edit) return;
-  if (!me) return needLogin();
+  if (!me) return needLogin(
+    track ? 'track this item'
+      : uninterest ? 'hide uninterested items'
+      : 'set your expected price',
+    track || uninterest || edit);
   const fsn = (track || uninterest || edit).dataset.fsn;
   const p = byFsn.get(fsn);
   if (track) {
@@ -616,7 +698,7 @@ $('#exportBtn').onclick = () => { location.href = BASE + '/api/export'; };
 document.addEventListener('keydown', e => {
   const tag = document.activeElement?.tagName;
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
-  if (e.key === '/' && !typing && !expectedTarget) {
+  if (e.key === '/' && !typing && !expectedTarget && $('#signinBackdrop').hidden) {
     e.preventDefault(); $('#q').focus(); $('#q').select();
   } else if (e.key === 'Escape' && document.activeElement === $('#q')) {
     $('#q').value = ''; page = 1; loadDeals(); $('#q').blur();

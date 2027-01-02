@@ -62,7 +62,8 @@ h2{font-size:19px;margin:24px 0 10px}
 .logs pre{background:#111;color:#d6d6d6;border-radius:14px;padding:14px;
   font-size:12px;overflow:auto;max-height:280px;white-space:pre-wrap}
 .sitefoot{text-align:center;padding:24px 16px;color:#999;font-size:13px}
-#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
+#toast{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));
+  transform:translateX(-50%) translateY(20px);z-index:120;
   background:#111;color:#fff;padding:11px 20px;border-radius:999px;opacity:0;
   pointer-events:none;transition:.25s;font-size:14px;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%)}
@@ -320,3 +321,22 @@ html[data-theme="dark"] #whoami{color:#e5e7eb}
 .stealsbox>summary:hover .collapsestate{background:#fed7aa;border-color:#fdba74}
 html[data-theme="dark"] .stealsbox{background:#2b1a0d;border-color:#9a4a12}
 html[data-theme="dark"] .stealsbox[open]{background:#33200f}
+
+/* Sign-in modal (v2.2): signed-out ★/👎/✏️ opens this in place —
+   no scroll to the header. The real Google button/fallback is moved
+   into .signinslot and highlighted with a gentle pulse; on mobile
+   the card docks as a bottom sheet within thumb reach. */
+.signinslot{display:flex;justify-content:center;align-items:center;
+  min-height:44px;margin:6px 0 2px}
+.signinslot #googleBtn{display:inline-flex}
+.signin-highlight{border-radius:999px;animation:signinpulse 1.2s ease-in-out 3}
+@keyframes signinpulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(79,70,229,0)}
+  50%{box-shadow:0 0 0 6px rgba(79,70,229,.22)}}
+@media (prefers-reduced-motion:reduce){.signin-highlight{animation:none}}
+@media (max-width:640px){
+  .signinbackdrop{align-items:flex-end;padding:12px;
+    padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .signincard{border-radius:20px}
+  .signinslot .google-fallback{width:100%;padding:13px 16px;font-size:15px}
+}

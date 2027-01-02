@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v2.1**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v2.2**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -214,6 +214,10 @@ usual/lowest prices, your expected price + difference (or the separate purple "A
 👎 uninterested and ✏️ expected-price buttons. The top pager sits right
 after the header/filter area (before At-your-price/Tracked/Waiting/Steals/Deals), with
 a second pager below the list.
+Signed-out ★/👎/✏️ opens a **sign-in modal in place** (v2.2, bottom
+sheet on mobile, action-specific text, highlighted Google button,
+Esc/backdrop/Not-now to close, focus returned to the tapped button) —
+it never scrolls to the header, so scroll position is preserved.
 Minimal theme matching the other POCs; footer shows version.
 
 **No CSS framework, on purpose:** the repo standard is zero-dependency
@@ -299,3 +303,20 @@ state table). Bump gateway + this footer on deploy and verify live.
 - **Steal deals collapsible**: light-orange rounded box with
   Collapsed/Expanded pill, expanded by default, state remembered
   across re-renders (Waiting remains collapsed by default).
+
+## v2.2 additions
+
+- **Signed-out sign-in modal**: tapping ★ track, 👎 uninterested or
+  ✏️ expected-price while signed out used to toast briefly and
+  smooth-scroll to the header — on mobile the text flashed by and was
+  gone before the sign-in button arrived. Now an action-specific
+  sign-in modal opens where the user already is (bottom sheet on
+  mobile, safe-area aware), with a highlighted Google button rendered
+  fresh inside it (moving the header button's iframe would reload it;
+  the plain fallback button is moved in when GSI hasn't rendered and
+  returned to the header on close). No scrolling at all: scroll
+  position is preserved, focus goes to the modal and returns to the
+  tapped button with `preventScroll`. Esc, backdrop tap or "Not now"
+  closes it; successful sign-in closes it automatically. Toasts also
+  got a longer default duration, a cleared prior timer, and
+  safe-area-aware bottom positioning above modals.
