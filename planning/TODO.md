@@ -130,3 +130,6 @@
       first, writes only with explicit user approval.
 - Thumbnails for Deals Scanner: considered 2027-01-02, decided NOT to
   include (scan data has no image URL; hotlink/cache not worth it).
+- [ ] Future exploration: FirstClub product deep-link URL format
+      (share a product from the app once, derive per-FSN pattern,
+      link deal rows to product). Not needed now (2027-01-02).
