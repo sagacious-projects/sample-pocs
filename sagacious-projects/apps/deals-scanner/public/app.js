@@ -184,18 +184,32 @@ function needLogin() {
 
 // ---- Deals ----
 function expectedLine(p) {
-  if (p.userExpectedPrice == null) return '';
-  const who = p.expectedSource === 'admin' ? 'Admin expected (default)' : 'Your expected';
-  if (p.notWorth)
-    return `<div class="expected bad">🚫 Not worth it — ${who.toLowerCase()} ${inr(1)}</div>`;
-  const d = p.diffFromExpected, pct = Math.abs(p.diffFromExpectedPct);
-  const cls = p.atOrBelowExpected ? 'good' : 'bad';
-  const rel = d === 0 ? 'exactly at your expected price'
-    : d < 0 ? `${inr(-d)} (${pct}%) below expected`
-    : `${inr(d)} (${pct}%) above expected`;
-  const bar = p.atOrBelowExpected ? '' :
-    `<div class="waitbar"><div style="width:${Math.min(100, Math.round(p.userExpectedPrice / p.price * 100))}%"></div></div>`;
-  return `<div class="expected ${cls}">${who}: <strong>${inr(p.userExpectedPrice)}</strong> · ${rel}</div>${bar}`;
+  // Own expected price and the admin suggestion are separate things:
+  // only your own moves an item into Waiting; the admin's is just a
+  // label on an item that stays in Deals.
+  if (p.userExpectedPrice != null) {
+    if (p.notWorth)
+      return `<div class="expected bad">🚫 Not worth it — your expected ${inr(1)}</div>`;
+    const d = p.diffFromExpected, pct = Math.abs(p.diffFromExpectedPct);
+    const cls = p.atOrBelowExpected ? 'good' : 'bad';
+    const rel = d === 0 ? 'exactly at your expected price'
+      : d < 0 ? `${inr(-d)} (${pct}%) below your expected`
+      : `${inr(d)} (${pct}%) above your expected`;
+    const bar = p.atOrBelowExpected ? '' :
+      `<div class="waitbar"><div style="width:${Math.min(100, Math.round(p.userExpectedPrice / p.price * 100))}%"></div></div>`;
+    return `<div class="expected ${cls}">Your expected: <strong>${inr(p.userExpectedPrice)}</strong> · ${rel}</div>${bar}`;
+  }
+  if (p.adminSuggestedPrice != null) {
+    if (p.adminNotWorth)
+      return `<div class="expected admin">Admin suggested: 🚫 not worth it</div>`;
+    const d = Math.round((p.price - p.adminSuggestedPrice) * 100) / 100;
+    const pct = Math.abs(Math.round(d / p.adminSuggestedPrice * 10000) / 100);
+    const rel = d === 0 ? 'exactly at the suggested price'
+      : d < 0 ? `${inr(-d)} (${pct}%) below suggested`
+      : `${inr(d)} (${pct}%) above suggested`;
+    return `<div class="expected admin">Admin suggested: <strong>${inr(p.adminSuggestedPrice)}</strong> · ${rel}</div>`;
+  }
+  return '';
 }
 function row(p) {
   byFsn.set(p.fsn, p);
@@ -362,7 +376,7 @@ document.addEventListener('click', async (e) => {
     `Your expected price for ${displayName(p || {})} (now ${inr(p?.price)}).\n` +
     'Minimum ₹1. Enter 0 if it is not worth buying at all. ' +
     'Leave blank to clear.' +
-    (me.role === 'admin' ? '\nAs admin, this also becomes the default shown to others.' : ''),
+    (me.role === 'admin' ? '\nAs admin, this is also shown to others as "Admin suggested" (it does not move items into their Waiting section).' : ''),
     current);
   if (input === null) return;
   const value = input.trim() === '' ? null : Number(input);

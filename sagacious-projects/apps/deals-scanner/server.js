@@ -3,15 +3,16 @@
 // is stored so a "discount" can be judged against what the item usually
 // costs, not just its (often inflated) MRP. Browsing is public; Google
 // sign-in unlocks per-user expected prices, tracked items and
-// uninterested items (admin's expected prices act as labelled defaults
-// for everyone else). JSON API is
+// uninterested items (admin's expected prices are shown to everyone
+// else only as a separate "Admin suggested" label — they never move an
+// item into another user's Waiting section). JSON API is
 // designed for an AI assistant to filter per-user; logs are admin-only
 // (Logs tab in the UI + GET /api/logs, 401 signed out / 403 non-admin).
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v1.4' });
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v1.5' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -281,7 +282,8 @@ function setPref(user, fsn, patch) {
       patch.notWorth === true ? 0 : patch.expectedPrice);
     cur.expectedPrice = norm.expectedPrice;
     cur.notWorth = norm.notWorth;
-    // Admin's expected prices double as defaults shown to other users.
+    // Admin's expected prices are also shown to other users, but only
+    // as a separate "Admin suggested" label (see withPrefs).
     if (user.role === 'admin') {
       if (norm.expectedPrice == null) delete db.adminDefaults[fsn];
       else db.adminDefaults[fsn] = { ...norm, updatedAt: new Date().toISOString() };
@@ -300,23 +302,30 @@ function setPref(user, fsn, patch) {
   return cur;
 }
 // Attach the viewer's expected price / tracked / uninterested flags.
-// Own value wins; otherwise the admin default is shown, labelled as such.
+// The viewer's OWN expected price and the admin's suggested price are
+// separate fields: userExpectedPrice/notWorth/diffFromExpected* are
+// own-only (they drive the Waiting section), while adminSuggestedPrice/
+// adminNotWorth are just a label shown to everyone. expectedSource says
+// which one the row should headline ('own' wins over 'admin').
 function withPrefs(deal, user) {
   const own = user ? db.prefs[user.id]?.[deal.fsn] : null;
   const def = db.adminDefaults[deal.fsn] || null;
-  const src = own?.expectedPrice != null ? 'own'
+  const ownPrice = own?.expectedPrice ?? null;
+  const src = ownPrice != null ? 'own'
     : def?.expectedPrice != null ? 'admin' : null;
-  const exp = src === 'own' ? own : src === 'admin' ? def : null;
-  const diff = exp ? r2(deal.price - exp.expectedPrice) : null;
+  const diff = ownPrice != null ? r2(deal.price - ownPrice) : null;
   return { ...deal,
-    userExpectedPrice: exp ? exp.expectedPrice : null,
+    userExpectedPrice: ownPrice,
+    adminSuggestedPrice: def?.expectedPrice ?? null,
+    adminNotWorth: !!def?.notWorth,
     expectedSource: src,
-    notWorth: !!exp?.notWorth,
+    notWorth: !!own?.notWorth,
     tracked: !!own?.tracked,
     uninterested: !!own?.uninterested,
     diffFromExpected: diff,
-    diffFromExpectedPct: exp && !exp.notWorth ? r2(diff / exp.expectedPrice * 100) : null,
-    atOrBelowExpected: exp ? deal.price <= exp.expectedPrice : null };
+    diffFromExpectedPct: ownPrice != null && !own.notWorth
+      ? r2(diff / ownPrice * 100) : null,
+    atOrBelowExpected: ownPrice != null ? deal.price <= ownPrice : null };
 }
 
 // ---- HTTP ----
@@ -372,15 +381,17 @@ function dealsQuery(url, user = null) {
   // (so the user can view and undo them); signed-out users have none.
   const showUninterested =
     ['1', 'true'].includes(url.searchParams.get('showUninterested') || '');
-  // Waiting-for-price: signed-in user has an expected price (own or admin
-  // default, not notWorth) and current price is still above it. Such items
-  // are excluded from the main deals/steals lists and shown in their own
-  // section (waiting=1); at/below expected they stay in Deals. Signed-out
+  // Waiting-for-price: signed-in user's OWN expected price (never the
+  // admin suggestion, not notWorth) and current price still above it.
+  // Such items are excluded from the main deals/steals lists and shown
+  // in their own section (waiting=1); at/below expected they stay in
+  // Deals. Admin-suggested-only items always stay in Deals. Signed-out
   // browsing is unchanged. includeWaiting=1 opts out (tracked section).
   const waitingOnly = ['1', 'true'].includes(url.searchParams.get('waiting') || '');
   const includeWaiting =
     ['1', 'true'].includes(url.searchParams.get('includeWaiting') || '');
-  const isWaiting = p => !!user && p.userExpectedPrice != null && !p.notWorth
+  const isWaiting = p => !!user && p.expectedSource === 'own'
+    && p.userExpectedPrice != null && !p.notWorth
     && p.price > p.userExpectedPrice;
   let rows = Object.values(db.products)
     .filter(p => p.portal === portal && p.stock !== false)
