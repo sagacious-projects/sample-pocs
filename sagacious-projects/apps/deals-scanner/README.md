@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v0.9**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v1.0**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -9,7 +9,9 @@ deal is judged against what the item *usually* costs.
 
 Runs under the Sagacious Projects gateway at **`/deals-scanner/`**
 (https://sagacious-projects.onrender.com/deals-scanner/) and standalone.
-**Browsing is public** — anyone can view deals, logs and the JSON API.
+**Browsing is public** — anyone can view deals and the deals JSON API.
+Logs are **admin-only**: a 🧾 Logs tab (hidden unless signed in as
+admin) and `GET /api/logs` (401 signed out, 403 non-admin).
 Google sign-in (same gateway OAuth client/origin as Trading Analyst)
 unlocks per-user expected prices, ⭐ tracking and 👎 uninterested items.
 
@@ -89,7 +91,7 @@ tracking (grey = untracked, gold = tracked); tracked items get a
 item **uninterested**: it is hidden from the deals, steal-deals and
 tracked lists for that user only, until they tick **"Show
 uninterested"** to view it (dimmed, 👎 highlighted) and undo. Pref
-changes are logged (UI + `/api/logs`).
+changes are logged (admin Logs tab + `/api/logs`).
 
 **Waiting for your price:** for a signed-in user, an item whose current
 price is still above their expected price (own or admin default, not
@@ -117,30 +119,45 @@ scraping the UI. Base path is `/deals-scanner` on the gateway, empty standalone.
 | `GET /api/portals` | Portals + enabled flags, product count, last scan |
 | `GET /api/deals?portal=firstclub&category=&minOff=&verdict=&q=&page=1&limit=100&sort=off\|verdict&tracked=1&showUninterested=1&waiting=1&includeWaiting=1` | Paginated deals (100/page max: `limit` default/max 100, `page` default 1, clamped to range; response carries `count`/`total`, `page`, `pages`, `limit`, `returned`) with verdict/threshold/history stats + category list; the viewer's uninterested items are excluded unless `showUninterested=1`; for a signed-in viewer, waiting-for-price items (above expected, not not-worth) are excluded unless `waiting=1` (only those, closest-to-target % first) or `includeWaiting=1`; each deal also carries `userExpectedPrice`, `expectedSource` (`own`/`admin`/`null`), `notWorth`, `tracked`, `uninterested`, `diffFromExpected`, `diffFromExpectedPct`, `atOrBelowExpected` (admin defaults included even when signed out) |
 | `GET /api/products/:fsn` | One product (analysed, with prefs fields) + full price history |
-| `GET /api/logs?limit=` | Recent logs, newest first |
+| `GET /api/logs?limit=` | **Admin only** (401 signed out, 403 non-admin): recent logs |
 | `POST /api/scan` | Trigger a FirstClub scan now |
 | `POST /api/ingest` | `{rows:[{fsn,brand,name,qty,cat,mrp,price,off?,stock?}], portal?, source?, at?}` — appends history; optional `x-ingest-token` if `INGEST_TOKEN` set |
 
 Example: `GET /deals-scanner/api/deals?category=Munchies%20%26%20Snacks&minOff=50&verdict=steal`
 
-Logs are also shown in the UI (bottom panel) — no server login needed to
-see what scans/ingests did.
+Logs are shown in the UI only to the admin, in a separate **🧾 Logs**
+tab next to the Deals tab (with a Refresh button); the tab is hidden
+for everyone else and the API enforces the same rule server-side.
 
 ## UI
 
-Sign-in/out + role badge in the header, portal selector (disabled portals
+Sign-in/out + role badge in the header, **Deals | 🧾 Logs tabs** (Logs
+tab admin-only, hidden otherwise), portal selector (disabled portals
 greyed out), search, category filter, discount bands (30/50/60/70%+),
 verdict filter, ⭐ Tracked-only and 👎 Show-uninterested filters,
 **⭐ Tracked** section on top (signed-in), **🎯 Waiting for your price**
 section (signed-in, items above expected price), **🔥 Steal deals** section
 (own small query, top 20), deals **paginated 100/page** with compact
-Prev/Next + page-number pager above and below the list (resets to
+Prev/Next + page-number pager after the header/filters and below the list (resets to
 page 1 on any filter/search/portal change, scrolls to the top of the
 deals list on page change),
 product rows with price/MRP/% off, verdict badge, "buy ≤ threshold",
 usual/lowest prices, expected price + difference, ★ track (grey/gold),
-👎 uninterested and ✏️ expected-price buttons, and the logs panel.
+👎 uninterested and ✏️ expected-price buttons. The top pager sits right
+after the header/filter area (before Tracked/Waiting/Steals/Deals), with
+a second pager below the list.
 Minimal theme matching the other POCs; footer shows version.
+
+**No CSS framework, on purpose:** the repo standard is zero-dependency
+plain HTML/CSS/JS (no build step, free Render deploys), so responsive
+alignment is hand-rolled CSS instead of Bootstrap/Tailwind: the filter
+bar is a wrapping flex row where search/selects/checkbox-labels all
+share one 44px height, checkbox sizing is scoped to
+`input[type="checkbox"]` (a blanket `.controls input` rule previously
+stretched checkboxes and misaligned their labels), and under 640px the
+search goes full-width while selects and checkbox labels pair up at
+50% each. Revisit a framework only if several POCs need shared
+components — then vendor it locally rather than adding a CDN/build.
 
 ## Env
 

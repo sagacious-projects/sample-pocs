@@ -24,6 +24,14 @@
     </div>
   </header>
 
+  <nav class="tabs" role="tablist" aria-label="Deals Scanner tabs">
+    <button id="tabDealsBtn" class="tabbtn active" type="button" role="tab"
+      aria-selected="true" aria-controls="dealsTab">🏷️ Deals</button>
+    <button id="tabLogsBtn" class="tabbtn" type="button" role="tab"
+      aria-selected="false" aria-controls="logsTab" hidden>🧾 Logs</button>
+  </nav>
+
+  <div id="dealsTab" role="tabpanel" aria-labelledby="tabDealsBtn">
   <section class="portals" id="portals" aria-label="Portals"></section>
   <p class="meta" id="meta"></p>
 
@@ -37,8 +45,8 @@
       <option value="60">60%+ off</option>
       <option value="70">70%+ off</option>
     </select>
-    <label class="trackfilter"><input id="trackedOnly" type="checkbox"> ⭐ Tracked only</label>
-    <label class="trackfilter"><input id="showUninterested" type="checkbox"> 👎 Show uninterested</label>
+    <label class="trackfilter"><input id="trackedOnly" type="checkbox"><span>⭐ Tracked only</span></label>
+    <label class="trackfilter"><input id="showUninterested" type="checkbox"><span>👎 Show uninterested</span></label>
     <select id="verdict">
       <option value="">All verdicts</option>
       <option value="steal">🔥 Steal</option>
@@ -48,19 +56,20 @@
     </select>
   </section>
 
+  <nav class="pager" id="pagerTop" aria-label="Deals pages"></nav>
   <section id="tracked"></section>
   <section id="waiting"></section>
   <section id="steals"></section>
-  <nav class="pager" id="pagerTop" aria-label="Deals pages"></nav>
   <section id="deals"><p class="empty">Loading deals…</p></section>
   <nav class="pager" id="pagerBottom" aria-label="Deals pages"></nav>
+  </div>
 
-  <section class="logs">
+  <section class="logs" id="logsTab" role="tabpanel" aria-labelledby="tabLogsBtn" hidden>
     <h2>Logs <button id="logsBtn" class="ghost smallbtn" type="button">Refresh</button></h2>
     <pre id="logBox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v0.9</footer>
+<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.0</footer>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

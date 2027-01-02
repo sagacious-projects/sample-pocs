@@ -97,12 +97,25 @@ async function initAuth() {
   };
   wait();
 }
+const isAdmin = () => me?.role === 'admin';
+function showTab(name) {
+  const logs = name === 'logs' && isAdmin(); // Logs tab is admin-only
+  $('#dealsTab').hidden = logs;
+  $('#logsTab').hidden = !logs;
+  $('#tabDealsBtn').classList.toggle('active', !logs);
+  $('#tabLogsBtn').classList.toggle('active', logs);
+  $('#tabDealsBtn').setAttribute('aria-selected', String(!logs));
+  $('#tabLogsBtn').setAttribute('aria-selected', String(logs));
+  if (logs) loadLogs();
+}
 function renderAuth() {
   $('#whoami').innerHTML = me
     ? `${esc(me.name)} <span class="role ${esc(me.role)}">${esc(me.role)}</span>` : '';
   $('#googleBtn').hidden = !!me;
   $('#googleFallback').hidden = !!me || gsiRendered;
   $('#logout').hidden = !me;
+  $('#tabLogsBtn').hidden = !isAdmin();
+  if (!isAdmin() && !$('#logsTab').hidden) showTab('deals');
 }
 $('#googleFallback').onclick = async () => {
   const btn = $('#googleFallback');
@@ -332,9 +345,16 @@ async function loadPortals() {
 }
 
 async function loadLogs() {
-  const d = await api('/api/logs?limit=60');
-  $('#logBox').textContent = d.logs.length
-    ? d.logs.map(l => `${l.t} [${l.level}] ${l.msg}`).join('\n')
+  if (!isAdmin()) return; // server also enforces admin-only /api/logs
+  const r = await fetch(BASE + '/api/logs?limit=60');
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    $('#logBox').textContent = d.error || `Could not load logs (${r.status})`;
+    return;
+  }
+  const rows = [...(d.logs || [])].reverse(); // newest first in the tab
+  $('#logBox').textContent = rows.length
+    ? rows.map(l => `${l.t} [${l.level}] ${l.msg}`).join('\n')
     : 'No logs yet.';
 }
 
@@ -345,5 +365,7 @@ let timer;
     clearTimeout(timer); timer = setTimeout(loadDeals, 250);
   }));
 $('#logsBtn').onclick = loadLogs;
+$('#tabDealsBtn').onclick = () => showTab('deals');
+$('#tabLogsBtn').onclick = () => showTab('logs');
 
-initAuth().then(() => { loadPortals(); loadDeals(); loadLogs(); });
+initAuth().then(() => { loadPortals(); loadDeals(); }); // logs load on admin tab open

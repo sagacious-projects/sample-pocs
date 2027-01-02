@@ -5,13 +5,13 @@
 // sign-in unlocks per-user expected prices, tracked items and
 // uninterested items (admin's expected prices act as labelled defaults
 // for everyone else). JSON API is
-// designed for an AI assistant to filter per-user; logs are exposed in the
-// UI and via API so analysis needs no server access.
+// designed for an AI assistant to filter per-user; logs are admin-only
+// (Logs tab in the UI + GET /api/logs, 401 signed out / 403 non-admin).
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v0.9' });
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v1.0' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -420,6 +420,12 @@ async function handle(req, res, basePath = '') {
   const parts = url.pathname.split('/').filter(Boolean);
   const cookiePath = basePath || '/';
   const user = sessionUser(req);
+  // Logs are admin-only (UI tab + API). Gate before obs.handleApi, which
+  // serves /api/logs itself; health/metrics stay public per the standard.
+  if (url.pathname === '/api/logs' && req.method === 'GET') {
+    if (!user) return send(res, 401, { error: 'Sign in first' });
+    if (user.role !== 'admin') return send(res, 403, { error: 'Admin only' });
+  }
   if (obs.handleApi(req, res, url.pathname, send,
     { products: Object.keys(db.products).length, lastScanAt: db.lastScanAt })) return;
 
@@ -488,6 +494,8 @@ async function handle(req, res, basePath = '') {
         return send(res, 200, { product: withPrefs(analyse(p), user), history: db.history[fsn] || [] });
       }
       if (parts[1] === 'logs' && req.method === 'GET') {
+        if (!user) return send(res, 401, { error: 'Sign in first' });
+        if (user.role !== 'admin') return send(res, 403, { error: 'Admin only' });
         const limit = Math.min(Number(url.searchParams.get('limit') || 100), LOG_MAX);
         return send(res, 200, { logs: db.logs.slice(-limit).reverse() });
       }
