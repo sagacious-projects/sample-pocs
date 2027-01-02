@@ -12,7 +12,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v1.9' });
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v2.0' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -63,7 +63,8 @@ function ensureShape() {
   db.sessions ||= {};  // token -> userId
   db.prefs ||= {};     // userId -> fsn -> {expectedPrice,notWorth,tracked,uninterested,updatedAt}
   db.adminDefaults ||= {}; // fsn -> {expectedPrice,notWorth,updatedAt} (admin-set)
-  db.alerts ||= [];    // [{id,userId,fsn,type,price,prevPrice,expected,at,seen}]
+  db.alerts ||= [];    // [{id,userId,fsn,type,price,prevPrice,expected,at,seen,emailedAt}]
+  db.lastDigestDateIST ||= null; // YYYY-MM-DD (IST) of last completed daily email digest
   db.lastScanAt ||= null;
   db.lastScanSource ||= null;
 }
@@ -153,9 +154,8 @@ function analyse(p) {
 // ---- Ingest / scan ----
 function detectAlerts(changed, t) {
   // Per-user alerts on price transitions: at_price (crossed to <= own
-  // expected) takes precedence; otherwise tracked price_drop. In-app
-  // only: the gateway service has no Gmail env (that lives on the
-  // Collecting Forms service), so no email is sent.
+  // expected) takes precedence; otherwise tracked price_drop. Shown
+  // in-app (bell) and emailed in the daily 17:30 IST digest below.
   let created = 0;
   for (const [fsn, prevPrice] of changed) {
     const prod = db.products[fsn];
@@ -171,7 +171,7 @@ function detectAlerts(changed, t) {
         type: atPrice ? 'at_price' : 'price_drop',
         price: prod.price, prevPrice, expected: exp,
         name: prod.name, brand: prod.brand, qty: prod.qty,
-        at: t, seen: false });
+        at: t, seen: false, emailedAt: null });
       created++;
     }
   }
@@ -271,6 +271,147 @@ function scan() {
     .catch(e => { log('error', 'scan failed: ' + e.message); return { ok: false, error: e.message }; })
     .finally(() => { scanning = null; });
   return scanning;
+}
+
+
+// ---- Mailer + daily alert digest (Gmail API, same as Collecting Forms) ----
+// Env: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN
+// (OAuth for sagacious.projects@gmail.com with gmail.send scope; secret,
+// Render env only). Without all three, no email is sent and alerts stay
+// un-emailed so they go out once the env is set.
+const MAIL_FROM = 'Sagacious Projects <sagacious.projects@gmail.com>';
+const DIGEST_HOUR_IST = 17, DIGEST_MIN_IST = 30; // daily 17:30 IST
+const gmailConfigured = () => !!(process.env.GMAIL_CLIENT_ID &&
+  process.env.GMAIL_CLIENT_SECRET && process.env.GMAIL_REFRESH_TOKEN);
+const cleanHeader = v => String(v || '').replace(/[\r\n]+/g, ' ').trim();
+async function sendMail(to, subject, text) {
+  const { GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN } = process.env;
+  to = cleanHeader(to);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to))
+    return { sent: false, error: 'invalid recipient' };
+  if (!gmailConfigured())
+    return { sent: false, skipped: true, reason: 'Gmail env not set' };
+  try {
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: GMAIL_CLIENT_ID,
+        client_secret: GMAIL_CLIENT_SECRET, refresh_token: GMAIL_REFRESH_TOKEN,
+        grant_type: 'refresh_token' }),
+    });
+    const tokenData = await tokenRes.json().catch(() => ({}));
+    if (!tokenData.access_token) {
+      log('error', `gmail token refresh failed (${tokenRes.status}): ` +
+        (tokenData.error || 'no access_token'), 'email');
+      return { sent: false, error: tokenData.error || 'token refresh failed' };
+    }
+    const mime = `From: ${MAIL_FROM}\r\nTo: ${to}\r\n` +
+      `Subject: ${cleanHeader(subject)}\r\nMIME-Version: 1.0\r\n` +
+      `Content-Type: text/plain; charset=utf-8\r\n\r\n${text}`;
+    const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenData.access_token}`,
+        'Content-Type': 'application/json' },
+      body: JSON.stringify({ raw: Buffer.from(mime).toString('base64url') }),
+    });
+    if (!r.ok) {
+      const txt = await r.text().catch(() => '');
+      log('error', `gmail send failed (${r.status}) to ${to}: ${txt.slice(0, 200)}`, 'email');
+      return { sent: false, error: 'gmail send failed ' + r.status };
+    }
+    log('info', `gmail sent: ${cleanHeader(subject)} -> ${to}`, 'email');
+    return { sent: true };
+  } catch (e) {
+    log('error', 'gmail send error: ' + e.message, 'email');
+    return { sent: false, error: e.message };
+  }
+}
+
+// IST wall-clock parts for a Date (Render runs UTC; digest is IST-timed).
+function istParts(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  const get = t => parts.find(x => x.type === t)?.value;
+  return { date: `${get('year')}-${get('month')}-${get('day')}`,
+    hour: Number(get('hour')), minute: Number(get('minute')) };
+}
+const inr = n => '₹' + Number(n).toLocaleString('en-IN');
+function alertLine(a) {
+  const name = [a.brand, a.name].filter(Boolean).join(' ').trim() || a.fsn;
+  const qty = a.qty ? ` (${a.qty})` : '';
+  return a.type === 'at_price'
+    ? `- ✅ ${name}${qty}: now ${inr(a.price)} (was ${inr(a.prevPrice)}), ` +
+      `at/below your expected ${inr(a.expected)}`
+    : `- 📉 ${name}${qty}: now ${inr(a.price)} (was ${inr(a.prevPrice)})`;
+}
+function buildDigest(user, alerts) {
+  const atPrice = alerts.filter(a => a.type === 'at_price');
+  const drops = alerts.filter(a => a.type !== 'at_price');
+  const lines = [`Hi ${user.name || 'there'},`, '',
+    'Your Deals Scanner price alerts:', ''];
+  if (atPrice.length) lines.push('✅ At your price:', ...atPrice.map(alertLine), '');
+  if (drops.length) lines.push('📉 Tracked price drops:', ...drops.map(alertLine), '');
+  lines.push('Open Deals Scanner: https://sagacious-projects.onrender.com/deals-scanner/',
+    'Prices change; verify in the app before buying.', '',
+    '— Sagacious Projects (testing/draft POC)');
+  return { subject: `Deals Scanner: ${alerts.length} price alert${alerts.length === 1 ? '' : 's'}` +
+      (atPrice.length ? ` (${atPrice.length} at your price)` : ''),
+    text: lines.join('\n') };
+}
+// One digest per user per day: unseen, not-yet-emailed alerts (at_price +
+// tracked price_drop). emailedAt is stamped only after a successful
+// send, so failures retry and successes never duplicate.
+let digestRunning = false;
+async function runDailyDigest(now = new Date()) {
+  if (digestRunning) return { ok: false, reason: 'already running' };
+  if (!gmailConfigured()) {
+    log('warn', 'daily digest skipped: Gmail env not set', 'email');
+    return { ok: false, skipped: true, reason: 'Gmail env not set' };
+  }
+  digestRunning = true;
+  try {
+    const byUser = new Map();
+    for (const a of db.alerts)
+      if (!a.seen && !a.emailedAt) {
+        if (!byUser.has(a.userId)) byUser.set(a.userId, []);
+        byUser.get(a.userId).push(a);
+      }
+    let emailedUsers = 0, emailedAlerts = 0, failures = 0;
+    for (const [userId, alerts] of byUser) {
+      const user = db.users.find(u => u.id === userId);
+      if (!user?.email) { failures++; continue; }
+      const { subject, text } = buildDigest(user, alerts);
+      const res = await sendMail(user.email, subject, text);
+      if (res.sent) {
+        const at = new Date().toISOString();
+        alerts.forEach(a => { a.emailedAt = at; });
+        emailedUsers++; emailedAlerts += alerts.length;
+      } else failures++;
+    }
+    // Mark the day done only when nothing failed; otherwise the
+    // scheduler retries (throttled) and un-emailed alerts carry over.
+    if (!failures) db.lastDigestDateIST = istParts(now).date;
+    if (emailedUsers || failures)
+      log(failures ? 'warn' : 'info',
+        `daily digest: ${emailedAlerts} alerts to ${emailedUsers} users, ${failures} failures`, 'email');
+    save();
+    return { ok: !failures, emailedUsers, emailedAlerts, failures };
+  } finally { digestRunning = false; }
+}
+let lastDigestAttempt = 0;
+function digestDue(now = new Date()) {
+  const ist = istParts(now);
+  return (ist.hour > DIGEST_HOUR_IST ||
+    (ist.hour === DIGEST_HOUR_IST && ist.minute >= DIGEST_MIN_IST)) &&
+    db.lastDigestDateIST !== ist.date;
+}
+function checkDigest() {
+  // Catch-up friendly: Render free sleeps when idle, so this runs on
+  // wake too — a digest missed at 17:30 goes out later the same IST
+  // day; alerts from a fully-missed day ride the next day's digest.
+  if (!digestDue() || Date.now() - lastDigestAttempt < 15 * 60 * 1000) return;
+  lastDigestAttempt = Date.now();
+  runDailyDigest().catch(e => log('error', 'daily digest failed: ' + e.message, 'email'));
 }
 
 // ---- Auth (Google Sign-In, tokeninfo verification; same as trading-analyst) ----
@@ -564,6 +705,19 @@ async function handle(req, res, basePath = '') {
         save();
         return send(res, 200, { ok: true, marked });
       }
+      if (parts[1] === 'alerts' && parts[2] === 'test-email' && req.method === 'POST') {
+        if (!user) return send(res, 401, { error: 'Sign in first' });
+        if (user.role !== 'admin') return send(res, 403, { error: 'Admin only' });
+        if (!gmailConfigured())
+          return send(res, 503, { error: 'Gmail env not set on this service ' +
+            '(GMAIL_CLIENT_ID/SECRET/REFRESH_TOKEN)' });
+        const res2 = await sendMail(user.email, 'Deals Scanner: test email',
+          'Test email from Deals Scanner v2.0.\n\n' +
+          'Daily price-alert digest runs at 17:30 IST to each user with ' +
+          'unseen, un-emailed alerts.\n\n— Sagacious Projects (testing/draft POC)');
+        return send(res, res2.sent ? 200 : 502,
+          { ok: !!res2.sent, to: user.email, error: res2.error || null });
+      }
       if (parts[1] === 'export' && req.method === 'GET') {
         if (!user) return send(res, 401, { error: 'Sign in first' });
         if (user.role !== 'admin') return send(res, 403, { error: 'Admin only' });
@@ -573,7 +727,7 @@ async function handle(req, res, basePath = '') {
           'Content-Disposition': 'attachment; filename="deals-scanner-export-' +
             new Date().toISOString().slice(0, 10) + '.json"' });
         return res.end(JSON.stringify({ exportedAt: new Date().toISOString(),
-          app: 'deals-scanner', version: 'v1.9', state }, null, 2));
+          app: 'deals-scanner', version: 'v2.0', state }, null, 2));
       }
       if (parts[1] === 'portals' && req.method === 'GET')
         return send(res, 200, { portals: PORTALS, lastScanAt: db.lastScanAt,
@@ -640,6 +794,8 @@ function init() {
           Date.now() - new Date(db.lastScanAt).getTime() > SCAN_STALE_MS;
         if (stale()) scan().catch(() => {});
         setInterval(() => { if (stale()) scan().catch(() => {}); }, SCAN_INTERVAL_MS);
+        checkDigest(); // catch up if we woke after 17:30 IST
+        setInterval(checkDigest, 60 * 1000);
         save();
       });
   }
@@ -653,4 +809,5 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handle, init, analyse, ingestRows, scan, obs };
+module.exports = { handle, init, analyse, ingestRows, scan, obs,
+  sendMail, buildDigest, runDailyDigest, digestDue, istParts };
