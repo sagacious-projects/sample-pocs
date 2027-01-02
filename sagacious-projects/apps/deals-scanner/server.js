@@ -12,7 +12,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v2.3' });
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v2.4' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -712,7 +712,7 @@ async function handle(req, res, basePath = '') {
           return send(res, 503, { error: 'Gmail env not set on this service ' +
             '(GMAIL_CLIENT_ID/SECRET/REFRESH_TOKEN)' });
         const res2 = await sendMail(user.email, 'Deals Scanner: test email',
-          'Test email from Deals Scanner v2.3.\n\n' +
+          'Test email from Deals Scanner v2.4.\n\n' +
           'Daily price-alert digest runs at 17:30 IST to each user with ' +
           'unseen, un-emailed alerts.\n\n— Sagacious Projects (testing/draft POC)');
         return send(res, res2.sent ? 200 : 502,
@@ -727,7 +727,7 @@ async function handle(req, res, basePath = '') {
           'Content-Disposition': 'attachment; filename="deals-scanner-export-' +
             new Date().toISOString().slice(0, 10) + '.json"' });
         return res.end(JSON.stringify({ exportedAt: new Date().toISOString(),
-          app: 'deals-scanner', version: 'v2.3', state }, null, 2));
+          app: 'deals-scanner', version: 'v2.4', state }, null, 2));
       }
       if (parts[1] === 'portals' && req.method === 'GET')
         return send(res, 200, { portals: PORTALS, lastScanAt: db.lastScanAt,

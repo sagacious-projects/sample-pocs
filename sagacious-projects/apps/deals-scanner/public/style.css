@@ -396,3 +396,20 @@ html.theme-animating #whoami{
   html.theme-animating button,html.theme-animating .stickyinner,
   html.theme-animating .collapsebox,html.theme-animating .modalcard{
     transition:none}}
+
+/* About / Contact pages + disclaimer (v2.4): separate static views
+   (about.html / contact.html, footer-linked like the other POCs),
+   stronger sample/testing/personal-use wording in the top banner,
+   footer and a tasteful disclaimer box. Dark mode follows the
+   persisted deals-theme via an inline script on those pages. */
+.pageview{max-width:720px;padding-top:18px}
+.pageview h1{font-size:26px;margin:8px 0}
+.pageview a{color:#4f46e5}
+.disclaimerbox{background:#fef2f2;border:1px solid #fecaca;border-radius:14px;
+  padding:4px 16px;margin:14px 0;color:#7f1d1d;font-size:14px}
+.sitefoot a{color:#4f46e5;text-decoration:none}
+.sitefoot a:hover{text-decoration:underline}
+html[data-theme="dark"] .draftbanner{background:#2b1215;color:#fca5a5}
+html[data-theme="dark"] .disclaimerbox{background:#2b1215;border-color:#7f1d1d;color:#fecaca}
+html[data-theme="dark"] .pageview a,html[data-theme="dark"] .sitefoot a{color:#a5b4fc}
+html[data-theme="dark"] .sitefoot{color:#9ca3af}

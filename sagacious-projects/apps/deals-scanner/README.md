@@ -1,7 +1,8 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v2.3**). Data may reset; prices
-> change — always verify in the portal's app before buying.
+> ⚠️ **Sample / testing POC — personal use only** (footer **v2.4**).
+> Data may reset and prices may change — always verify in the
+> FirstClub app before buying. Not affiliated with FirstClub.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
 fake (inflated MRP), so every product's price history is stored and each
@@ -218,7 +219,13 @@ Signed-out ★/👎/✏️ opens a **sign-in modal in place** (v2.2, bottom
 sheet on mobile, action-specific text, highlighted Google button,
 Esc/backdrop/Not-now to close, focus returned to the tapped button) —
 it never scrolls to the header, so scroll position is preserved.
-Minimal theme matching the other POCs; footer shows version.
+Minimal theme matching the other POCs; footer shows version and links
+**About** (`about.html`) and **Contact** (`contact.html`,
+sagacious.projects@gmail.com) — separate static views like the other
+POCs, carrying the same disclaimer (sample/testing, personal use
+only, data may reset, prices may change, verify in the FirstClub app,
+not affiliated with FirstClub), which also appears in the top banner
+and footer on every page.
 
 **No CSS framework, on purpose:** the repo standard is zero-dependency
 plain HTML/CSS/JS (no build step, free Render deploys), so responsive
@@ -330,3 +337,15 @@ state table). Bump gateway + this footer on deploy and verify live.
   the toggle, so first paint and other animations are unaffected).
   `aria-pressed` + title track the mode. Fully disabled under
   `prefers-reduced-motion` (instant swap).
+
+## v2.4 additions
+
+- **About & Contact pages**: footer-linked separate static views
+  (`about.html` — what the app does, how verdicts/expected prices work;
+  `contact.html` — sagacious.projects@gmail.com, what to include, and
+  a note that this is not a FirstClub support channel). Both honour
+  the persisted dark/bright theme.
+- **Disclaimer strengthened**: top banner, footer and an About/Contact
+  disclaimer box now state clearly — sample/testing project, personal
+  use only, data may reset, prices may change, verify in the FirstClub
+  app before buying, not affiliated with FirstClub.
