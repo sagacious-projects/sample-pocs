@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v1.0**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v1.1**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -133,15 +133,20 @@ for everyone else and the API enforces the same rule server-side.
 
 Sign-in/out + role badge in the header, **Deals | 🧾 Logs tabs** (Logs
 tab admin-only, hidden otherwise), portal selector (disabled portals
-greyed out), search, category filter, discount bands (30/50/60/70%+),
-verdict filter, ⭐ Tracked-only and 👎 Show-uninterested filters,
+greyed out), filter bar as a grid (search 2fr + category + discount
+bands 30/50/60/70%+), verdict **chips** (All verdicts / 🔥 Steal /
+👍 Good / OK / ⚠️ Inflated, single-select, same `verdict` API param,
+resets to page 1), ⭐ Tracked-only and 👎 Show-uninterested checkbox
+pills below,
 **⭐ Tracked** section on top (signed-in), **🎯 Waiting for your price**
 section (signed-in, items above expected price), **🔥 Steal deals** section
 (own small query, top 20), deals **paginated 100/page** with compact
 Prev/Next + page-number pager after the header/filters and below the list (resets to
 page 1 on any filter/search/portal change, scrolls to the top of the
 deals list on page change),
-product rows with price/MRP/% off, verdict badge, "buy ≤ threshold",
+product rows (alternating very light grey background + clear border,
+hover slightly darker, so consecutive rows are easy to tell apart in
+every section) with price/MRP/% off, verdict badge, "buy ≤ threshold",
 usual/lowest prices, expected price + difference, ★ track (grey/gold),
 👎 uninterested and ✏️ expected-price buttons. The top pager sits right
 after the header/filter area (before Tracked/Waiting/Steals/Deals), with
@@ -151,12 +156,12 @@ Minimal theme matching the other POCs; footer shows version.
 **No CSS framework, on purpose:** the repo standard is zero-dependency
 plain HTML/CSS/JS (no build step, free Render deploys), so responsive
 alignment is hand-rolled CSS instead of Bootstrap/Tailwind: the filter
-bar is a wrapping flex row where search/selects/checkbox-labels all
-share one 44px height, checkbox sizing is scoped to
-`input[type="checkbox"]` (a blanket `.controls input` rule previously
-stretched checkboxes and misaligned their labels), and under 640px the
-search goes full-width while selects and checkbox labels pair up at
-50% each. Revisit a framework only if several POCs need shared
+bar is a `2fr 1fr 1fr` grid (search/category/discount, one 44px height)
+with verdict chips and checkbox pills in wrapping flex rows below,
+checkbox sizing is scoped to `input[type="checkbox"]` (a blanket
+`.controls input` rule previously stretched checkboxes and misaligned
+their labels), and under 640px the grid becomes two columns with search
+full-width while chips/pills wrap evenly. Revisit a framework only if several POCs need shared
 components — then vendor it locally rather than adding a CDN/build.
 
 ## Env

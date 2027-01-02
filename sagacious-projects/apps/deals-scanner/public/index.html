@@ -36,24 +36,28 @@
   <p class="meta" id="meta"></p>
 
   <section class="controls">
-    <input id="q" type="search" placeholder="Search brand, product or category…">
-    <select id="category"><option value="">All categories</option></select>
-    <select id="band">
-      <option value="0">Any discount</option>
-      <option value="30">30%+ off</option>
-      <option value="50">50%+ off</option>
-      <option value="60">60%+ off</option>
-      <option value="70">70%+ off</option>
-    </select>
-    <label class="trackfilter"><input id="trackedOnly" type="checkbox"><span>⭐ Tracked only</span></label>
-    <label class="trackfilter"><input id="showUninterested" type="checkbox"><span>👎 Show uninterested</span></label>
-    <select id="verdict">
-      <option value="">All verdicts</option>
-      <option value="steal">🔥 Steal</option>
-      <option value="good">✅ Good deal</option>
-      <option value="ok">➖ OK</option>
-      <option value="inflated">⚠️ Inflated MRP</option>
-    </select>
+    <div class="filtergrid">
+      <input id="q" type="search" placeholder="Search brand, product or category…">
+      <select id="category"><option value="">All categories</option></select>
+      <select id="band">
+        <option value="0">Any discount</option>
+        <option value="30">30%+ off</option>
+        <option value="50">50%+ off</option>
+        <option value="60">60%+ off</option>
+        <option value="70">70%+ off</option>
+      </select>
+    </div>
+    <div class="verdictchips" role="group" aria-label="Verdict filter">
+      <button type="button" class="verdictchip active" data-verdict="" aria-pressed="true">All verdicts</button>
+      <button type="button" class="verdictchip" data-verdict="steal" aria-pressed="false">🔥 Steal</button>
+      <button type="button" class="verdictchip" data-verdict="good" aria-pressed="false">👍 Good</button>
+      <button type="button" class="verdictchip" data-verdict="ok" aria-pressed="false">OK</button>
+      <button type="button" class="verdictchip" data-verdict="inflated" aria-pressed="false">⚠️ Inflated</button>
+    </div>
+    <div class="checkpills">
+      <label class="trackfilter"><input id="trackedOnly" type="checkbox"><span>⭐ Tracked only</span></label>
+      <label class="trackfilter"><input id="showUninterested" type="checkbox"><span>👎 Show uninterested</span></label>
+    </div>
   </section>
 
   <nav class="pager" id="pagerTop" aria-label="Deals pages"></nav>
@@ -69,7 +73,7 @@
     <pre id="logBox">…</pre>
   </section>
 </main>
-<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.0</footer>
+<footer class="sitefoot">Deals Scanner · FirstClub data via price-history analysis · v1.1</footer>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

@@ -19,17 +19,30 @@ button.smallbtn{padding:6px 14px;font-size:13px}
 .portal[disabled]{opacity:.45;cursor:not-allowed}
 .portal small{font-size:11px}
 .meta{color:#888;font-size:13px;margin:8px 0}
-.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin:10px 0 4px}
-/* Scope sizing to search/select only: a blanket .controls input rule also
-   hit the checkboxes (flex:1/min-width stretched them and misaligned the
-   labels). Every control shares one height so rows line up at any width. */
+.controls{margin:10px 0 4px}
+/* Filter bar (approved preview): search 2fr + category + discount grid,
+   verdict chips row, checkbox pills below. Scope sizing to search/select
+   only: a blanket .controls input rule also hit the checkboxes and
+   misaligned their labels. */
+.filtergrid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
 .controls input[type="search"],.controls select{padding:0 12px;border:1px solid #ddd;
-  border-radius:12px;font-size:14px;background:#fff;height:44px;min-height:44px}
-.controls input[type="search"]{flex:2 1 220px;min-width:0}
-.controls select{flex:1 1 150px;min-width:0}
+  border-radius:12px;font-size:14px;background:#fff;height:44px;min-height:44px;
+  width:100%;min-width:0}
+.verdictchips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.verdictchip{background:#fff;color:#333;border:1px solid #ddd;
+  padding:7px 14px;font-size:13px;font-weight:500}
+.verdictchip.active{background:#4f46e5;color:#fff;border-color:#4f46e5}
+.checkpills{display:flex;gap:8px;flex-wrap:wrap}
 h2{font-size:19px;margin:24px 0 10px}
-.deal{display:flex;gap:14px;align-items:center;background:#fff;border:1px solid #eee;
-  border-radius:14px;padding:12px 16px;margin:8px 0;flex-wrap:wrap}
+/* Alternating very light grey + clear border so consecutive rows are
+   easy to tell apart in every section (tracked/waiting/steals/deals);
+   hover darkens slightly. nth-of-type counts divs, so section headings
+   don't disturb the alternation, and it restarts per section. */
+.deal{display:flex;gap:14px;align-items:center;background:#fff;
+  border:1px solid #e2e2e8;border-radius:14px;padding:12px 16px;
+  margin:8px 0;flex-wrap:wrap}
+.deal:nth-of-type(even){background:#f3f4f6}
+.deal:hover{background:#eceef3}
 .dealmain{flex:1;min-width:220px}
 .dname{font-weight:600}
 .qty{color:#888;font-weight:400;font-size:13px}
@@ -89,7 +102,7 @@ h2{font-size:19px;margin:24px 0 10px}
 .pagebtn[disabled]{opacity:.4;cursor:not-allowed}
 .pagegap{color:#999;padding:0 2px}
 .pageinfo{color:#888;font-size:13px;margin-left:6px}
-.waitbar{height:6px;background:#f1f1f4;border-radius:99px;margin:5px 0 2px;max-width:340px;overflow:hidden}
+.waitbar{height:6px;background:#e5e7eb;border-radius:99px;margin:5px 0 2px;max-width:340px;overflow:hidden}
 .waitbar div{height:100%;background:#f59e0b;border-radius:99px}
 
 /* Tabs (Deals | Logs-admin-only) */
@@ -98,13 +111,13 @@ h2{font-size:19px;margin:24px 0 10px}
 .tabbtn{background:#f1f1f4;color:#333;border:1px solid #e8e8ec;
   padding:8px 18px;font-size:14px}
 .tabbtn.active{background:#4f46e5;color:#fff;border-color:#4f46e5}
-/* Small screens: search full width, then controls pair up evenly so the
-   checkbox labels stay aligned instead of wrapping mid-row. */
+/* Small screens: search full width, category/discount pair up, chips and
+   checkbox pills wrap evenly. */
 @media (max-width:640px){
   header{flex-direction:column}
   .headright{justify-content:flex-start}
-  .controls input[type="search"]{flex:1 1 100%}
-  .controls select{flex:1 1 calc(50% - 4px)}
+  .filtergrid{grid-template-columns:1fr 1fr}
+  .filtergrid input[type="search"]{grid-column:1/-1}
   .trackfilter{flex:1 1 calc(50% - 4px);justify-content:flex-start}
   .dprice,.dverdict{text-align:left}
 }

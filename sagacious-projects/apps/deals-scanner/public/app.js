@@ -16,6 +16,7 @@ let portal = 'firstclub';
 let me = null;
 const PAGE_SIZE = 100;
 let page = 1;
+let verdict = ''; // verdict chip filter ('' = all)
 const byFsn = new Map(); // fsn -> deal (for track/edit actions)
 
 function toast(msg) {
@@ -228,14 +229,14 @@ async function loadDeals(scrollToDeals = false) {
     showUninterested: $('#showUninterested').checked ? '1' : '',
   };
   const params = new URLSearchParams({ ...filters,
-    verdict: $('#verdict').value, limit: PAGE_SIZE, page });
+    verdict, limit: PAGE_SIZE, page });
   // Steals get their own small query (top 20) so the section does not
   // depend on which deals page is showing; count is the true total.
   const stealParams = new URLSearchParams({ ...filters,
     verdict: 'steal', limit: 20, page: 1 });
   const [d, stealsRes, tracked, waiting] = await Promise.all([
     api('/api/deals?' + params),
-    $('#verdict').value && $('#verdict').value !== 'steal'
+    verdict && verdict !== 'steal'
       ? Promise.resolve(null) : api('/api/deals?' + stealParams),
     me ? api(`/api/deals?portal=${portal}&tracked=1&includeWaiting=1&limit=${PAGE_SIZE}` +
       ($('#showUninterested').checked ? '&showUninterested=1' : '')) : Promise.resolve(null),
@@ -359,11 +360,24 @@ async function loadLogs() {
 }
 
 let timer;
-['#q', '#category', '#band', '#verdict', '#trackedOnly', '#showUninterested'].forEach(s =>
+['#q', '#category', '#band', '#trackedOnly', '#showUninterested'].forEach(s =>
   $(s).addEventListener('input', () => {
     page = 1; // any filter/search change starts again from page 1
     clearTimeout(timer); timer = setTimeout(loadDeals, 250);
   }));
+// Verdict chips: single-select, same `verdict` param as the old dropdown.
+document.querySelectorAll('.verdictchip').forEach(chip =>
+  chip.onclick = () => {
+    if (chip.dataset.verdict === verdict) return;
+    verdict = chip.dataset.verdict;
+    document.querySelectorAll('.verdictchip').forEach(c => {
+      const on = c === chip;
+      c.classList.toggle('active', on);
+      c.setAttribute('aria-pressed', String(on));
+    });
+    page = 1;
+    loadDeals();
+  });
 $('#logsBtn').onclick = loadLogs;
 $('#tabDealsBtn').onclick = () => showTab('deals');
 $('#tabLogsBtn').onclick = () => showTab('logs');
