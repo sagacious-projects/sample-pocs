@@ -10,7 +10,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v0.6' });
+const obs = require('../../shared/observability').createObservability('deals-scanner', { version: 'v0.7' });
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -320,8 +320,9 @@ const SEC_HEADERS = {
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'same-origin',
   'Cache-Control': 'no-store, no-cache, must-revalidate',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; " +
-    "style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://accounts.google.com; " +
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' https: data:; " +
+    "connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com",
 };
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
 function send(res, code, body, type = 'application/json') {
