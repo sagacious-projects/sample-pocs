@@ -246,7 +246,10 @@ function pagerHtml(d) {
     <span class="pageinfo">Page ${d.page} of ${d.pages}</span>`;
 }
 
+let loadSeq = 0; // ignore stale responses (fast typing/scrolling)
+let lastCategories = '';
 async function loadDeals(scrollToDeals = false) {
+  const seq = ++loadSeq;
   const filters = {
     portal, category: $('#category').value, minOff: $('#band').value,
     q: $('#q').value.trim(),
@@ -269,10 +272,19 @@ async function loadDeals(scrollToDeals = false) {
     me ? api(`/api/deals?portal=${portal}&waiting=1&limit=${PAGE_SIZE}` +
       ($('#showUninterested').checked ? '&showUninterested=1' : '')) : Promise.resolve(null),
   ]);
+  if (seq !== loadSeq) return; // a newer load superseded this one
+  // Preserve scroll position across the re-render: replacing section
+  // HTML above the viewport otherwise lets scroll anchoring yank the
+  // page (e.g. back to the focused search input at the top).
+  const keepScrollY = window.scrollY;
   page = d.page; // server clamps out-of-range pages
   const cat = $('#category'), keep = cat.value;
-  cat.innerHTML = '<option value="">All categories</option>' +
-    d.categories.map(c => `<option${c === keep ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  const catsKey = d.categories.join('\n');
+  if (catsKey !== lastCategories) { // rebuild only when the list changes
+    lastCategories = catsKey;
+    cat.innerHTML = '<option value="">All categories</option>' +
+      d.categories.map(c => `<option${c === keep ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  }
   $('#meta').textContent = `${d.count} deals · last scan ` +
     (d.lastScanAt ? new Date(d.lastScanAt).toLocaleString('en-IN') : 'never') +
     (d.lastScanSource ? ` (${d.lastScanSource})` : '');
@@ -302,6 +314,8 @@ async function loadDeals(scrollToDeals = false) {
   $('#pagerBottom').innerHTML = pagerHtml(d);
   if (scrollToDeals)
     $('#deals').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  else if (window.scrollY !== keepScrollY)
+    window.scrollTo(0, keepScrollY); // undo any anchoring jump
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.pagebtn');
@@ -414,12 +428,30 @@ $('#tabLogsBtn').onclick = () => showTab('logs');
 document.addEventListener('toggle', e => {
   if (e.target.id === 'waitingBox') waitingOpen = e.target.open;
 }, true);
-// Sticky filter+pager bar: compact it once it sticks to the top.
+// Enter in search blurs it, so a still-focused input can't pull the
+// scroll position back to the top while browsing results.
+$('#q').addEventListener('keydown', e => {
+  if (e.key === 'Enter') e.target.blur();
+});
+// Sticky filter+pager bar: compact the inner bar once it sticks, but
+// lock the outer height first so document flow height never changes
+// (see style.css scroll-jump note). Without the lock, compacting
+// shifted content, re-triggered the sentinel and scroll-anchored to
+// the focused search input — scrolling after a search jumped to top.
 const stickyBar = $('#stickyBar'), stickySentinel = $('#stickySentinel');
 if (stickyBar && stickySentinel && 'IntersectionObserver' in window) {
-  new IntersectionObserver(([e]) =>
-    stickyBar.classList.toggle('stuck', !e.isIntersecting &&
-      e.boundingClientRect.top < 0)).observe(stickySentinel);
+  new IntersectionObserver(([e]) => {
+    const stuck = !e.isIntersecting && e.boundingClientRect.top < 0;
+    if (stuck === stickyBar.classList.contains('stuck')) return;
+    if (stuck) stickyBar.style.height = stickyBar.offsetHeight + 'px';
+    stickyBar.classList.toggle('stuck', stuck);
+    if (!stuck) stickyBar.style.height = '';
+  }).observe(stickySentinel);
+  // A resize while unstuck needs no lock; while stuck keep the locked
+  // height (flow stability beats exactness) until back at the top.
+  window.addEventListener('resize', () => {
+    if (!stickyBar.classList.contains('stuck')) stickyBar.style.height = '';
+  });
 }
 
 initAuth().then(() => { loadPortals(); loadDeals(); }); // logs load on admin tab open

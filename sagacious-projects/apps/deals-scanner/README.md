@@ -1,6 +1,6 @@
 # Deals Scanner
 
-> ⚠️ **Testing / draft POC** (footer **v1.3**). Data may reset; prices
+> ⚠️ **Testing / draft POC** (footer **v1.4**). Data may reset; prices
 > change — always verify in the portal's app before buying.
 
 Scans grocery portals for **genuine** deals. Headline "% off MRP" is often
@@ -145,7 +145,12 @@ resets to page 1), ⭐ Tracked-only and 👎 Show-uninterested checkbox
 pills below, in a **sticky filter+pager bar** (controls + top pager stick
 to the top on scroll and compact when stuck — shorter search/selects,
 verdict chips in one scrollable row, checkbox pills hidden until back at
-the top, smaller pager; same inputs, no duplicates),
+the top, smaller pager; same inputs, no duplicates; the outer bar height
+is locked while stuck so compacting never changes document flow height —
+v1.4 scroll-jump fix: previously scrolling after typing a search jumped
+back to the top via sentinel re-triggering + scroll anchoring to the
+focused search input; re-renders also preserve scroll position, stale
+search responses are ignored, and Enter blurs the search box),
 **⭐ Tracked** section on top (signed-in, hidden entirely when empty),
 **🎯 Waiting for your price** section (signed-in, items above expected
 price, collapsible and collapsed by default, open state remembered

@@ -124,14 +124,30 @@ h2{font-size:19px;margin:24px 0 10px}
 
 /* Sticky filter+pager bar: controls + top pager stick to the top on
    scroll (same inputs, no duplicates). A sentinel + IntersectionObserver
-   adds .stuck, which compacts it: shorter search/selects, verdict chips
-   in one scrollable row, checkbox pills hidden (back at page top),
-   smaller pager. */
+   adds .stuck, which compacts the INNER bar: shorter search/selects,
+   verdict chips in one scrollable row, checkbox pills hidden (back at
+   page top), smaller pager.
+   Scroll-jump fix (v1.4): compacting used to shrink the sticky element's
+   in-flow height, shifting everything below it, re-triggering the
+   sentinel (oscillation) and making the browser scroll-anchor back to
+   the focused search input's flow position near the top — typing a
+   search then scrolling jumped back to the top. Now app.js locks the
+   outer .stickybar height to its unstuck height while stuck, so the
+   document flow height never changes; only the inner visual compacts,
+   and the transparent outer remainder lets content scroll under it
+   (pointer-events pass through except on the inner bar). */
 #stickySentinel{height:1px}
-.stickybar{position:sticky;top:0;z-index:30;background:rgba(250,250,250,.97);
-  margin:0 -20px;padding:2px 20px 0;border-bottom:1px solid transparent}
-.stickybar.stuck{border-bottom-color:#e8e8ec;
-  box-shadow:0 6px 16px rgba(0,0,0,.08)}
+.stickybar{position:sticky;top:0;z-index:30;margin:0 -20px;
+  overflow-anchor:none}
+.stickyinner{background:rgba(250,250,250,.97);padding:2px 20px 0;
+  border-bottom:1px solid transparent}
+.stickybar.stuck{pointer-events:none}
+.stickybar.stuck .stickyinner{pointer-events:auto;
+  border-bottom-color:#e8e8ec;box-shadow:0 6px 16px rgba(0,0,0,.08)}
+/* Reserve the top pager's height even when it has no buttons (search
+   narrowed to one page), so the bar height doesn't change mid-scroll. */
+#pagerTop{min-height:34px}
+#pagerTop:empty{display:flex}
 .stickybar.stuck .controls{margin:4px 0 0}
 .stickybar.stuck .controls input[type="search"],
 .stickybar.stuck .controls select{height:36px;min-height:36px;font-size:13px}
